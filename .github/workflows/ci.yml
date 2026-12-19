@@ -16,9 +16,11 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.11"
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
       - name: Install
         run: |
-          uv venv --python 3.11
+          uv venv --allow-existing --python 3.11
           uv pip install -e ".[api,dev,rnnoise,diar-onnx]"
       - name: Lint
         run: make lint

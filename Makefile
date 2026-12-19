@@ -1,5 +1,5 @@
 .PHONY: setup setup-dfn test testdata bench lint models samples serve docker ui ui-dev
-setup:   ; uv venv --python 3.11 && uv pip install -e ".[api,dev,rnnoise,diar-onnx]"
+setup:   ; uv venv --allow-existing --python 3.11 && uv pip install -e ".[api,dev,rnnoise,diar-onnx]"
 setup-dfn: ; uv pip install -e ".[dfn]" && .venv/bin/python scripts/export_dfn3_onnx.py
 testdata: ; .venv/bin/python scripts/fetch_test_audio.py
 bench:   ; .venv/bin/python scripts/benchmark.py
