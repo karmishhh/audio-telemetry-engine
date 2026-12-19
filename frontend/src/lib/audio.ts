@@ -1,5 +1,7 @@
 // Pure helpers (unit-tested): PCM conversion, mel decoding, colour maps, formatting.
 
+import type { EnhancerCapability } from "./types";
+
 export function floatToS16(x: Float32Array): ArrayBuffer {
   const out = new Int16Array(x.length);
   for (let i = 0; i < x.length; i++) {
@@ -140,3 +142,21 @@ export const ENHANCER_LABELS: Record<string, string> = {
   deepfilternet3: "DeepFilterNet3 · 48 kHz",
   auto: "Auto · ASR-aware router",
 };
+
+export const MIX_OPTIONS = [
+  { value: 0.25, label: "25%", title: "25% enhanced + 75% raw" },
+  { value: 0.5, label: "50%", title: "50% enhanced + 50% raw" },
+  { value: 1, label: "100%", title: "fully enhanced" },
+];
+
+export function enhancerOptions(backends: Record<string, EnhancerCapability> | undefined, streaming: boolean) {
+  return Object.entries(backends ?? { gtcrn: null, rnnoise: null, deepfilternet3: null }).map(([name, c]) => {
+    const offline = streaming && !c?.streaming;
+    return {
+      value: name,
+      label: (ENHANCER_LABELS[name] ?? name) + (c && !c.available ? " (unavailable)" : offline && c ? " (offline only)" : ""),
+      disabled: offline || !!c && !c.available,
+      title: c?.reason,
+    };
+  });
+}

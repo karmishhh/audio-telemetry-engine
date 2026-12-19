@@ -24,25 +24,35 @@ export function MonitorReports({ presets, publishing }: { presets: string[]; pub
         if (!list.processing.length) delay = 30_000;
         setOffline(false);
         setList(list);
-        setId((key) => list.reports.some((r) => r.job_id === key) ? key : "");
+        setId((key) => (list.reports.some((r) => r.job_id === key) ? key : ""));
       } catch {
         if (!stopped) setOffline(true);
       }
       if (!stopped) timer = setTimeout(refresh, delay);
     }
     void refresh();
-    return () => { stopped = true; clearTimeout(timer); };
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, [publishing]);
 
   useEffect(() => {
     let cancelled = false;
     setJob(null);
     setError("");
-    if (id) api.job(id).then(
-      (value) => { if (!cancelled) setJob(value); },
-      (e) => { if (!cancelled) setError(e.message); },
-    );
-    return () => { cancelled = true; };
+    if (id)
+      api.job(id).then(
+        (value) => {
+          if (!cancelled) setJob(value);
+        },
+        (e) => {
+          if (!cancelled) setError(e.message);
+        },
+      );
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   async function remove(key: string) {
@@ -63,23 +73,38 @@ export function MonitorReports({ presets, publishing }: { presets: string[]; pub
       <Card title="Session reports" right={<Pill tone="warn">Shared recordings</Pill>}>
         <div className="max-h-60 divide-y divide-zinc-800 overflow-y-auto">
           {processing.map((r) => (
-            <div key={r.session_id} className="py-2 text-sm text-cyan-200">{r.source} / {r.track} · Analysing…</div>
+            <div key={r.session_id} className="py-2 text-sm text-cyan-200">
+              {r.source} / {r.track} · Analysing…
+            </div>
           ))}
           {reports.map((r) => (
             <div key={r.job_id} className="flex flex-wrap items-center gap-3 py-2">
-              <span className="break-all font-mono text-sm text-zinc-200">{r.source} / {r.track}</span>
-              <span className="text-xs text-zinc-400">{new Date(1000 * r.created).toLocaleString()} · {fmt.time(r.duration_s)}</span>
+              <span className="break-all font-mono text-sm text-zinc-200">
+                {r.source} / {r.track}
+              </span>
+              <span className="text-xs text-zinc-400">
+                {new Date(1000 * r.created).toLocaleString()} · {fmt.time(r.duration_s)}
+              </span>
               {r.truncated && <Pill tone="warn">Recording limit reached</Pill>}
               <div className="ml-auto flex items-center gap-2">
-                <Button onClick={() => setId(id === r.job_id ? "" : r.job_id)} variant={id === r.job_id ? "primary" : "default"}>
+                <Button
+                  onClick={() => setId(id === r.job_id ? "" : r.job_id)}
+                  variant={id === r.job_id ? "primary" : "default"}
+                >
                   {id === r.job_id ? "Close report" : "View report"}
                 </Button>
-                <Button variant="ghost" onClick={() => void remove(r.job_id)}>Delete</Button>
+                <Button variant="ghost" onClick={() => void remove(r.job_id)}>
+                  Delete
+                </Button>
               </div>
             </div>
           ))}
         </div>
-        {error && <p role="alert" className="text-sm text-rose-400">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-rose-400">
+            {error}
+          </p>
+        )}
       </Card>
       {id && job?.job_id === id && <JobView key={id} jobId={id} report={job.report} presets={presets} />}
     </div>

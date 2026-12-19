@@ -63,7 +63,9 @@ export function speechTimeline(tracks: Track[], seconds = 20) {
 
   // Count time with two or more speakers once, even if three tracks overlap.
   edges.sort((a, b) => a.t - b.t || a.change - b.change);
-  let active = 0, overlap = 0, prev = start;
+  let active = 0,
+    overlap = 0,
+    prev = start;
   let gap: number | undefined;
   let lastSpeaker: string | undefined;
   for (const edge of edges) {

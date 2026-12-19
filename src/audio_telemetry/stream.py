@@ -123,7 +123,7 @@ Event = tuple[str, object]  # ("json", dict) | ("audio", bytes)
 
 
 class StreamSession:
-    def __init__(self, cfg: StreamConfig, *, retain_vad_history: bool = True) -> None:
+    def __init__(self, cfg: StreamConfig, *, retain_history: bool = True) -> None:
         self.cfg = cfg
         self.id = uuid.uuid4().hex[:12]
         self.in_sr = cfg.sample_rate
@@ -135,7 +135,7 @@ class StreamSession:
         self._vad_params = VADParams(threshold=cfg.vad_threshold)
         self._vad: SileroVADStream | None = None
         self._segmenter: OnlineSegmenter | None = None
-        self._retain_vad_history = retain_vad_history
+        self._retain_history = retain_history
         self._speech_frames = self._vad_frames = 0
         self._probs: list[float] = []
         self._interval_probs: list[float] = []
@@ -145,6 +145,7 @@ class StreamSession:
         self._since_telemetry = 0
         self._interval_proc_ms = 0.0
         self._total_proc_ms = 0.0
+        self.clipped_samples = 0  # cumulative, including a final partial telemetry window
         self._clipped = 0
         self._peak = 0.0
         self._rec_in: list[np.ndarray] = []
@@ -234,7 +235,7 @@ class StreamSession:
         if mix is not None and float(mix) != self._mix:
             self._mix, changed = float(mix), True
         # Passive, unrecorded uploads never build a summary and may run indefinitely.
-        if changed and (self.cfg.record or self.cfg.return_audio) and not self._rec_truncated:
+        if changed and self._retain_history and not self._rec_truncated:
             self.switches.append({"t_s": t, "enhancer": self._enhancer_name,
                                   "enhancer_mix": self._mix})  # fmt: skip
         if vad is not None:
@@ -270,7 +271,9 @@ class StreamSession:
         self._in_samples += x.size
         self._since_telemetry += x.size
         self._peak = max(self._peak, float(np.max(np.abs(x))))
-        self._clipped += int(np.count_nonzero(np.abs(x) >= 0.999))
+        clipped = int(np.count_nonzero(np.abs(x) >= 0.999))
+        self._clipped += clipped
+        self.clipped_samples += clipped
 
         x16 = self._to16_in(x)
         t = self._timers.add("resample", t)
@@ -292,7 +295,7 @@ class StreamSession:
             self._speech_frames += int(
                 np.count_nonzero(probs.astype(float) >= self._vad_params.threshold)
             )
-            if self._retain_vad_history and not self._rec_truncated:
+            if self._retain_history and not self._rec_truncated:
                 self._probs.extend(probs.tolist())
             self._interval_probs.extend(probs.tolist())
             events.extend(("json", e) for e in self._segmenter.push(probs))

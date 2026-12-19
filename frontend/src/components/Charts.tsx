@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { ctx2d, useCanvas } from "../hooks/useCanvas";
 import { fmt, speakerColor, stageColor } from "../lib/audio";
-import type { SpeakerProfile, SpeakerTurn, SpeechSegment, StageTiming } from "../lib/types";
+import type { SpeakerProfile, SpeakerTurn, SpeechSegment, StageTiming, TelemetryMsg } from "../lib/types";
 
 // ------------------------------------------------------------------ diarization timeline
 
@@ -85,6 +85,11 @@ export function Timeline({
 }
 
 // ------------------------------------------------------------------ latency breakdown
+
+export function StreamLatency({ latency }: { latency: TelemetryMsg["latency"] }) {
+  const stages = Object.entries(latency.stages_ms).map(([stage, ms]) => ({ stage, ms, setup_ms: 0, skipped: false }));
+  return <LatencyBar stages={stages} totalMs={latency.processing_ms} rtf={latency.rtf} />;
+}
 
 export function LatencyBar({
   stages,

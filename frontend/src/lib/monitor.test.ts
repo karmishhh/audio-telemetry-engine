@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { speechTimeline, type Track } from "./monitor";
 
 const track = (id: string, seconds: number, events: number[], offset = 0): Track => ({
-  session_id: id, source: "call", track: id, sample_rate: 16000, offset_ms: offset, recording: false,
+  session_id: id,
+  source: "call",
+  track: id,
+  sample_rate: 16000,
+  offset_ms: offset,
+  recording: false,
   t_s: seconds,
   events: events.map((t_s, i) => ({ event: i % 2 ? "speech_end" : "speech_start", t_s })),
   vad: { in_speech: events.length % 2 === 1, prob: null, max_prob: null, speech_ratio: 0 },
@@ -20,7 +25,9 @@ describe("Monitor speech timeline", () => {
 
   it("clips to the visible window and counts triple overlap only once", () => {
     const { rows, overlap, start, end } = speechTimeline([
-      track("a", 32, [1, 10, 11, 20]), track("b", 31, [8, 16]), track("c", 32, [14, 17]),
+      track("a", 32, [1, 10, 11, 20]),
+      track("b", 31, [8, 16]),
+      track("c", 32, [14, 17]),
     ]);
     expect([start, end]).toEqual([12, 32]);
     expect(rows[0]).toEqual([{ start: 12, end: 20 }]);

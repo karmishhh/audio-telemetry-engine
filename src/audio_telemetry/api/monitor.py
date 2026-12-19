@@ -63,6 +63,7 @@ class Monitor:
         self.changes: dict[str, Comparison] = {}
         self.processing: dict[str, dict] = {}
         self._changed = asyncio.Event()
+        self._encoded: str | None = None
 
     def update(self, session_id: str, snapshot: dict | None) -> None:
         if snapshot is None:
@@ -70,13 +71,17 @@ class Monitor:
             self.changes.pop(session_id, None)
         else:
             self.tracks[session_id] = snapshot
+        self._encoded = None
         self._changed.set()
         self._changed = asyncio.Event()
 
     async def events(self) -> AsyncIterator[str]:
         while True:
             changed = self._changed
-            yield f"data: {json.dumps(list(self.tracks.values()))}\n\n"
+            # All viewers of this revision share one serialization of the spectrograms.
+            if self._encoded is None:
+                self._encoded = f"data: {json.dumps(list(self.tracks.values()))}\n\n"
+            yield self._encoded
             # Coalesce simultaneous updates from different tracks.
             await asyncio.sleep(0.05)
             while not changed.is_set():
@@ -174,8 +179,7 @@ async def _upload(
     if state.active_streams >= get_settings().max_streams:
         raise HTTPException(503, "Too many concurrent streams")
     recording = tasks is not None
-    recording_limit = get_settings().max_stream_record_s
-    if recording and recording_limit <= 0:
+    if recording and get_settings().max_stream_record_s <= 0:
         raise HTTPException(403, "Stream recording disabled")
     state.active_streams += 1
     processing = False
@@ -192,7 +196,7 @@ async def _upload(
             vad=default_model_path().exists(),
             telemetry_interval_ms=200,
         )
-        session = await run_in_threadpool(StreamSession, config, retain_vad_history=recording)
+        session = await run_in_threadpool(StreamSession, config, retain_history=recording)
         info = dict(
             session_id=session.id,
             source=source,
@@ -202,69 +206,12 @@ async def _upload(
             recording=recording,
         )
         state.monitor.update(session.id, info)
-        speech: deque[dict] = deque(maxlen=128)
-        error = None
-        # HTTP chunks can split a sample or contain seconds of audio. Feed regular
-        # 200 ms windows, retaining at most one partial window across reads.
-        size = rate // 5 * 2
-        pending = b""
-        total = clipped = 0
-        async for chunk in request.stream():
-            data = pending + chunk
-            end = len(data) // size * size
-            for start in range(0, end, size):
-                pcm = np.frombuffer(data, ">i2", count=size // 2, offset=start).astype("<i2")
-                change = state.monitor.changes.pop(session.id, None)
-                if change:
-                    try:
-                        await run_in_threadpool(
-                            session.reconfigure, enhancer=change.enhancer, mix=change.enhancer_mix
-                        )
-                        error = None
-                    except (StreamError, EnhancerUnavailable) as exc:
-                        error = str(exc)
-                for kind, msg in await run_in_threadpool(session.push, pcm.tobytes()):
-                    if kind != "json":
-                        continue
-                    if msg["type"] == "vad":
-                        speech.append(msg)
-                    elif msg["type"] == "telemetry":
-                        clipped += msg["input"]["clipped_samples"]
-                        # Keep the onset of an utterance spanning the left edge of the chart.
-                        while len(speech) >= 2 and speech[1]["t_s"] <= msg["t_s"] - 20:
-                            speech.popleft()
-                        current = session.describe()
-                        snapshot = {
-                            **info,
-                            "t_s": msg["t_s"],
-                            "input": msg["input"],
-                            "mel": msg.get("mel_in"),
-                            "vad": msg.get("vad"),
-                            "events": list(speech),
-                            "clipped_samples": clipped,
-                            "latency": msg["latency"],
-                            "enhancer": current["enhancer"],
-                            "enhancer_mix": current["enhancer_mix"],
-                            "error": error,
-                            "at_limit": recording and msg["t_s"] >= recording_limit,
-                        }
-                        if current["enhancer"] != "none":
-                            snapshot.update(output=msg["output"], mel_out=msg.get("mel_out"))
-                        state.monitor.update(session.id, snapshot)
-            pending = data[end:]
-            total += len(chunk)
-        if not total or len(pending) % 2:
-            raise HTTPException(400, "Expected complete 16-bit samples")
-        if pending:
-            pcm = np.frombuffer(pending, ">i2").astype("<i2")
-            clipped += int(np.count_nonzero(np.abs(pcm.astype(float)) >= 0.999 * 32768))
-            if recording:
-                await run_in_threadpool(session.push, pcm.tobytes())
+        samples = await _receive(request, session, info)
         if tasks is not None:
             state.monitor.processing[session.id] = info
             tasks.add_task(_report, state, session, info)
             processing = True
-        return {**info, "duration_s": total / (2 * rate), "clipped_samples": clipped}
+        return {**info, "duration_s": samples / rate, "clipped_samples": session.clipped_samples}
     except ClientDisconnect as exc:
         raise HTTPException(400, "Upload interrupted") from exc
     finally:
@@ -272,3 +219,69 @@ async def _upload(
             state.monitor.update(session.id, None)
         if not processing:
             state.active_streams -= 1
+
+
+async def _windows(request: Request, config: StreamConfig) -> AsyncIterator[np.ndarray]:
+    """Reassemble split big-endian samples, yielding regular windows and one short tail."""
+    size = config.sample_rate * config.telemetry_interval_ms // 1000 * 2
+    pending = b""
+    async for chunk in request.stream():
+        data = pending + chunk
+        end = len(data) // size * size
+        for start in range(0, end, size):
+            yield np.frombuffer(data, ">i2", count=size // 2, offset=start).astype("<i2")
+        pending = data[end:]
+    if len(pending) % 2:
+        raise HTTPException(400, "Expected complete 16-bit samples")
+    if pending:
+        yield np.frombuffer(pending, ">i2").astype("<i2")
+
+
+async def _receive(request: Request, session: StreamSession, info: dict) -> int:
+    monitor: Monitor = request.app.state.monitor
+    speech: deque[dict] = deque(maxlen=128)
+    samples = 0
+    limit = get_settings().max_stream_record_s
+    error = None
+    async for pcm in _windows(request, session.cfg):
+        samples += pcm.size
+        change = monitor.changes.pop(session.id, None)
+        if change:
+            try:
+                await run_in_threadpool(
+                    session.reconfigure, enhancer=change.enhancer, mix=change.enhancer_mix
+                )
+                error = None
+            except (StreamError, EnhancerUnavailable) as exc:
+                error = str(exc)
+        messages = await run_in_threadpool(session.push, pcm.tobytes())
+        for kind, msg in messages:
+            if kind != "json":
+                continue
+            if msg["type"] == "vad":
+                speech.append(msg)
+            elif msg["type"] == "telemetry":
+                # Keep the onset of an utterance spanning the left edge of the chart.
+                while len(speech) >= 2 and speech[1]["t_s"] <= msg["t_s"] - 20:
+                    speech.popleft()
+                current = session.describe()
+                snapshot = {
+                    **info,
+                    "t_s": msg["t_s"],
+                    "input": msg["input"],
+                    "mel": msg.get("mel_in"),
+                    "vad": msg.get("vad"),
+                    "events": list(speech),
+                    "clipped_samples": session.clipped_samples,
+                    "latency": msg["latency"],
+                    "enhancer": current["enhancer"],
+                    "enhancer_mix": current["enhancer_mix"],
+                    "error": error,
+                    "at_limit": session.cfg.record and msg["t_s"] >= limit,
+                }
+                if current["enhancer"] != "none":
+                    snapshot.update(output=msg["output"], mel_out=msg.get("mel_out"))
+                monitor.update(session.id, snapshot)
+    if not samples:
+        raise HTTPException(400, "Expected complete 16-bit samples")
+    return samples

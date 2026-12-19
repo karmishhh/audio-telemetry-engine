@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useStreamCharts } from "../hooks/useStreamCharts";
 import { api } from "../lib/api";
-import { ENHANCER_LABELS, fmt } from "../lib/audio";
+import { ENHANCER_LABELS, enhancerOptions, fmt } from "../lib/audio";
 import { LiveSession, type Monitor, type PlayoutStats, type PostSessionOptions } from "../lib/live";
 import type {
   Capabilities,
@@ -8,13 +9,12 @@ import type {
   JobResponse,
   ReadyMsg,
   ServerMsg,
-  StageTiming,
   StreamSummary,
   TelemetryMsg,
 } from "../lib/types";
-import { LatencyBar, LiveChart, type LiveChartHandle, Meter } from "./Charts";
+import { LiveChart, Meter, StreamLatency } from "./Charts";
 import { JobView } from "./JobView";
-import { LiveSpectrogram, type LiveSpectrogramHandle } from "./Spectrogram";
+import { LiveSpectrogram } from "./Spectrogram";
 import { Button, Card, Pill, Select, Stat } from "./ui";
 
 type Phase = "idle" | "starting" | "live" | "stopping";
@@ -56,24 +56,13 @@ export function LivePanel({
   const [job, setJob] = useState<JobResponse<StreamSummary> | null>(null);
   const session = useRef<LiveSession | null>(null);
   const rtts = useRef<number[]>([]);
-  const specIn = useRef<LiveSpectrogramHandle>(null);
-  const specOut = useRef<LiveSpectrogramHandle>(null);
-  const chart = useRef<LiveChartHandle>(null);
-
-  const streamable = Object.entries(caps?.enhancers ?? {}).filter(([, c]) => c.available && c.streaming);
+  const { specIn, specOut, chart, push, clear } = useStreamCharts();
+  const options = enhancerOptions(caps?.enhancers, true);
 
   const onMessage = (msg: ServerMsg) => {
     if (msg.type === "telemetry") {
       setTel(msg);
-      if (msg.mel_in) specIn.current?.push(msg.mel_in);
-      if (msg.mel_out) specOut.current?.push(msg.mel_out);
-      chart.current?.push({
-        t: msg.t_s,
-        inDb: msg.input.rms_dbfs,
-        outDb: msg.output.rms_dbfs,
-        floorIn: msg.input.noise_floor_dbfs,
-        vad: msg.vad?.max_prob ?? null,
-      });
+      push(msg.t_s, msg);
       setRtt(median(rtts.current));
     } else if (msg.type === "vad") {
       setEvents((ev) => [{ event: msg.event, t_s: msg.t_s }, ...ev].slice(0, 8));
@@ -92,9 +81,7 @@ export function LivePanel({
     setTel(null);
     setEvents([]);
     rtts.current = [];
-    specIn.current?.clear();
-    specOut.current?.clear();
-    chart.current?.clear();
+    clear();
     if (source === "file" && !demoFile) {
       setError("choose an audio file to stream");
       return;
@@ -162,12 +149,6 @@ export function LivePanel({
   const serverBuf = tel?.latency.buffered_ms ?? 0;
   const alg = ready?.algorithmic_latency_ms ?? 0;
   const e2e = alg + serverBuf + (Number.isFinite(rtt) ? rtt : 0) + playout.bufferedMs;
-  const stages: StageTiming[] = Object.entries(tel?.latency.stages_ms ?? {}).map(([stage, ms]) => ({
-    stage,
-    ms,
-    setup_ms: 0,
-    skipped: false,
-  }));
 
   return (
     <div className="space-y-4">
@@ -217,11 +198,7 @@ export function LivePanel({
               }}
               options={[
                 { value: "none", label: ENHANCER_LABELS.none },
-                ...Object.entries(caps?.enhancers ?? {}).map(([k, c]) => ({
-                  value: k,
-                  label: `${ENHANCER_LABELS[k] ?? k}${c.streaming ? "" : " (offline only)"}`,
-                  disabled: !c.available || !c.streaming,
-                })),
+                ...options,
               ]}
             />
           </div>
@@ -238,7 +215,7 @@ export function LivePanel({
             />
           </div>
           {phase === "idle" ? (
-            <Button variant="primary" onClick={start} disabled={!streamable.length && enhancer !== "none"}>
+            <Button variant="primary" onClick={start} disabled={!options.some((option) => !option.disabled) && enhancer !== "none"}>
               ● Start
             </Button>
           ) : (
@@ -350,7 +327,7 @@ export function LivePanel({
         </Card>
         <Card title="Per-interval stage cost">
           {tel ? (
-            <LatencyBar stages={stages} totalMs={tel.latency.processing_ms} rtf={tel.latency.rtf} />
+            <StreamLatency latency={tel.latency} />
           ) : (
             <p className="text-sm text-zinc-500">start a stream to see live stage timings</p>
           )}

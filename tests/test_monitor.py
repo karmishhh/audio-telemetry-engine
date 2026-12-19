@@ -231,3 +231,17 @@ def test_zero_recording_limit_only_blocks_recorded_uploads(api, monkeypatch):
         assert client.post("/v1/ingest/record", **kwargs).status_code == 403
         assert client.post("/v1/ingest", **kwargs).status_code == 200
         assert not api.state.active_streams and not len(api.state.jobs)
+
+
+def test_monitor_can_skip_history_without_affecting_other_streams():
+    from audio_telemetry.schemas import StreamConfig
+    from audio_telemetry.stream import StreamSession
+
+    cfg = StreamConfig(enhancer="none", vad=False, record=False, return_audio=False)
+    live = StreamSession(cfg)
+    monitor = StreamSession(cfg, retain_history=False)
+    for session in (live, monitor):
+        session.reconfigure(mix=0.5)
+        session.reconfigure(mix=1.0)
+    assert len(live.finish().summary["enhancer_switches"]) == 2
+    assert not monitor.finish().summary["enhancer_switches"]

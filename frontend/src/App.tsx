@@ -4,7 +4,7 @@ import { MonitorPanel } from "./components/MonitorPanel";
 import { LivePanel } from "./components/LivePanel";
 import { Card, Pill, Segmented, Select, Toggle } from "./components/ui";
 import { api } from "./lib/api";
-import { ENHANCER_LABELS } from "./lib/audio";
+import { ENHANCER_LABELS, enhancerOptions, MIX_OPTIONS } from "./lib/audio";
 import type { Capabilities, EnhancerName, PipelineConfig } from "./lib/types";
 
 type Mode = "file" | "live" | "monitor";
@@ -104,16 +104,7 @@ export default function App() {
                     title: "Picks the front-end (or none) that minimises predicted Whisper WER",
                   },
                   { value: "none", label: ENHANCER_LABELS.none },
-                  ...Object.entries(caps?.enhancers ?? { gtcrn: null, rnnoise: null, deepfilternet3: null }).map(
-                    ([k, c]) => ({
-                      value: k,
-                      label: `${ENHANCER_LABELS[k] ?? k}${c && !c.available ? " (unavailable)" : ""}${
-                        mode === "live" && c && !c.streaming ? " (offline only)" : ""
-                      }`,
-                      disabled: !!c && (!c.available || (mode === "live" && !c.streaming)),
-                      title: c?.reason,
-                    }),
-                  ),
+                  ...enhancerOptions(caps?.enhancers, mode === "live"),
                 ]}
               />
               {enhancer === "auto" && caps?.router?.available && (
@@ -126,11 +117,7 @@ export default function App() {
                   label="Dry / wet mix"
                   value={mix}
                   onChange={setMix}
-                  options={[
-                    { value: 0.25, label: "25%", title: "25% enhanced + 75% raw" },
-                    { value: 0.5, label: "50%", title: "50% enhanced + 50% raw" },
-                    { value: 1, label: "100%", title: "fully enhanced" },
-                  ]}
+                  options={MIX_OPTIONS}
                   note={
                     mix < 1
                       ? `blending raw back in avoids most or all of the WER penalty (safest at 25%)${mode === "live" ? " · switches live" : ""}`
