@@ -60,6 +60,22 @@ class JobStore:
         with self._lock:
             return self._jobs.pop(job_id, None) is not None
 
+    def monitor_reports(self) -> list[dict]:
+        """List only recordings explicitly published to Monitor, without touching LRU."""
+        with self._lock:
+            self._evict()
+            return [
+                {
+                    **job.report["monitor"],
+                    "job_id": job.id,
+                    "created": job.created,
+                    "duration_s": job.signals["original"].duration_s,
+                    "truncated": job.report["recording_truncated"],
+                }
+                for job in sorted(self._jobs.values(), key=lambda j: -j.created)
+                if job.kind == "stream" and "monitor" in job.report
+            ]
+
     def __len__(self) -> int:
         with self._lock:
             return len(self._jobs)

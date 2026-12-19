@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildColormap, decodeBase64, floatToS16, fmt, MAGMA, orderPresets, s16ToFloat } from "./audio";
+import { buildColormap, decodeBase64, enhancerOptions, floatToS16, fmt, MAGMA, orderPresets, s16ToFloat } from "./audio";
 
 describe("PCM conversion", () => {
   it("round-trips float → s16 → float within one LSB and clips", () => {
@@ -44,5 +44,26 @@ describe("formatting & ordering", () => {
       "opus_48k",
       "zzz_custom",
     ]);
+  });
+});
+
+describe("enhancer choices", () => {
+  const backend = { available: true, streaming: true, sample_rate: 16000, algorithmic_latency_ms: 32, reason: "" };
+  const caps = {
+    gtcrn: backend,
+    rnnoise: { ...backend, available: false, reason: "missing" },
+    deepfilternet3: { ...backend, streaming: false },
+  };
+
+  it("gives Live and Monitor the same streaming backends", () => {
+    const live = enhancerOptions(caps, true);
+    expect(live.filter((o) => !o.disabled).map((o) => o.value)).toEqual(["gtcrn"]);
+    expect(live[1].title).toBe("missing");
+    expect(live[2].label).toContain("offline only");
+    expect(enhancerOptions(undefined, true).every((o) => o.disabled)).toBe(true);
+  });
+
+  it("keeps offline enhancement available for files", () => {
+    expect(enhancerOptions(caps, false).map((o) => o.disabled)).toEqual([false, true, false]);
   });
 });

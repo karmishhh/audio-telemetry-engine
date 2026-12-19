@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from audio_telemetry import __version__
-from audio_telemetry.api import rest, workers, ws
+from audio_telemetry.api import monitor, rest, workers, ws
 from audio_telemetry.api.jobs import JobStore
 from audio_telemetry.config import get_settings
 from audio_telemetry.core.orchestrator import build_pipeline
@@ -55,6 +55,7 @@ async def lifespan(app: FastAPI):  # noqa: ANN201
     app.state.jobs = JobStore(settings.max_jobs, settings.job_ttl_s)
     app.state.cpu_slots = asyncio.Semaphore(settings.max_concurrent_jobs)
     app.state.batch_pool = workers.make_executor()
+    app.state.monitor = monitor.Monitor()
     app.state.active_streams = 0
     app.state.ready = False
     t0 = time.perf_counter()
@@ -111,6 +112,7 @@ async def access_log(request: Request, call_next):  # noqa: ANN001, ANN201
     return response
 
 
+app.include_router(monitor.router)
 app.include_router(rest.router)
 app.include_router(ws.router)
 

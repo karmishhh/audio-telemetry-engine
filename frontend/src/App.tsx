@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { FilePanel } from "./components/FilePanel";
+import { MonitorPanel } from "./components/MonitorPanel";
 import { LivePanel } from "./components/LivePanel";
 import { Card, Pill, Segmented, Select, Toggle } from "./components/ui";
 import { api } from "./lib/api";
-import { ENHANCER_LABELS } from "./lib/audio";
+import { ENHANCER_LABELS, enhancerOptions, MIX_OPTIONS } from "./lib/audio";
 import type { Capabilities, EnhancerName, PipelineConfig } from "./lib/types";
 
-type Mode = "file" | "live";
+type Mode = "file" | "live" | "monitor";
 
 export default function App() {
   const [mode, setMode] = useState<Mode>("file");
@@ -54,7 +55,7 @@ export default function App() {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] items-center gap-4 px-5 py-3">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-4 px-5 py-3">
           <div className="flex items-center gap-2.5">
             <img src="/favicon.svg" alt="" className="h-7 w-7" />
             <div>
@@ -62,16 +63,17 @@ export default function App() {
               <p className="text-[11px] text-zinc-500">pre-ASR conditioning · quality telemetry</p>
             </div>
           </div>
-          <nav className="ml-6 inline-flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
-            {(["file", "live"] as const).map((m) => (
+          <nav className="inline-flex sm:ml-6 rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
+            {(["file", "live", "monitor"] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => setMode(m)}
-                className={`rounded-md px-3.5 py-1.5 text-sm transition ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-sm transition sm:px-3.5 ${
                   mode === m ? "bg-zinc-700 text-zinc-50" : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
-                {m === "file" ? "📁 File upload" : "🎙️ Live stream"}
+                <span aria-hidden="true">{m === "file" ? "📁" : m === "live" ? "🎙️" : "🖥️"}</span>
+                <span>{m === "file" ? "File upload" : m === "live" ? "Live stream" : "Monitor"}</span>
               </button>
             ))}
           </nav>
@@ -85,8 +87,8 @@ export default function App() {
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-[1600px] gap-5 px-5 py-5 lg:grid-cols-[280px_1fr]">
-        <aside className="space-y-4 lg:sticky lg:top-[72px] lg:self-start">
+      <div className={`mx-auto grid max-w-[1600px] gap-5 px-5 py-5 ${mode === "monitor" ? "" : "lg:grid-cols-[280px_1fr]"}`}>
+        <aside hidden={mode === "monitor"} className="space-y-4 lg:sticky lg:top-[72px] lg:self-start">
           <Card title="Pipeline">
             <div className="space-y-3">
               <Select
@@ -103,16 +105,7 @@ export default function App() {
                     title: "Picks the front-end (or none) that minimises predicted Whisper WER",
                   },
                   { value: "none", label: ENHANCER_LABELS.none },
-                  ...Object.entries(caps?.enhancers ?? { gtcrn: null, rnnoise: null, deepfilternet3: null }).map(
-                    ([k, c]) => ({
-                      value: k,
-                      label: `${ENHANCER_LABELS[k] ?? k}${c && !c.available ? " (unavailable)" : ""}${
-                        mode === "live" && c && !c.streaming ? " (offline only)" : ""
-                      }`,
-                      disabled: !!c && (!c.available || (mode === "live" && !c.streaming)),
-                      title: c?.reason,
-                    }),
-                  ),
+                  ...enhancerOptions(caps?.enhancers, mode === "live"),
                 ]}
               />
               {enhancer === "auto" && caps?.router?.available && (
@@ -125,11 +118,7 @@ export default function App() {
                   label="Dry / wet mix"
                   value={mix}
                   onChange={setMix}
-                  options={[
-                    { value: 0.25, label: "25%", title: "25% enhanced + 75% raw" },
-                    { value: 0.5, label: "50%", title: "50% enhanced + 50% raw" },
-                    { value: 1, label: "100%", title: "fully enhanced" },
-                  ]}
+                  options={MIX_OPTIONS}
                   note={
                     mix < 1
                       ? `blending raw back in avoids most or all of the WER penalty (safest at 25%)${mode === "live" ? " · switches live" : ""}`
@@ -188,7 +177,7 @@ export default function App() {
               )}
             </div>
           </Card>
-          {caps && (
+          {caps && mode !== "monitor" && (
             <Card title="Engine">
               <dl className="grid grid-cols-2 gap-y-1 font-mono text-xs">
                 <dt className="text-zinc-500">diarizer</dt>
@@ -226,6 +215,7 @@ export default function App() {
               presets={presets}
             />
           </div>
+          {mode === "monitor" && <MonitorPanel caps={caps} presets={presets} />}
         </main>
       </div>
     </div>

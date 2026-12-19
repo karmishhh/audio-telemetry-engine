@@ -123,7 +123,7 @@ Event = tuple[str, object]  # ("json", dict) | ("audio", bytes)
 
 
 class StreamSession:
-    def __init__(self, cfg: StreamConfig) -> None:
+    def __init__(self, cfg: StreamConfig, *, retain_history: bool = True) -> None:
         self.cfg = cfg
         self.id = uuid.uuid4().hex[:12]
         self.in_sr = cfg.sample_rate
@@ -135,19 +135,22 @@ class StreamSession:
         self._vad_params = VADParams(threshold=cfg.vad_threshold)
         self._vad: SileroVADStream | None = None
         self._segmenter: OnlineSegmenter | None = None
+        self._retain_history = retain_history
+        self._speech_frames = self._vad_frames = 0
         self._probs: list[float] = []
         self._interval_probs: list[float] = []
         self._timers = _Timers()
         self._in_samples = 0
-        self._out_samples = 0
+        self._buffered_samples = 0
         self._since_telemetry = 0
         self._interval_proc_ms = 0.0
         self._total_proc_ms = 0.0
+        self.clipped_samples = 0  # cumulative, including a final partial telemetry window
         self._clipped = 0
         self._peak = 0.0
         self._rec_in: list[np.ndarray] = []
         self._rec_out: list[np.ndarray] = []
-        self._rec_frames = 0
+        self._rec_frames = self._rec_output_frames = 0
         self._rec_truncated = False
         self.switches: list[dict] = []
         self._enhancer_name = "none"
@@ -172,13 +175,13 @@ class StreamSession:
                 raise StreamError(
                     f"{name} is offline-only here{hint}; streaming backends: {streaming}"
                 )
-        self._enhancer_name = name
         if name == "none":
             self._enh = None
             self._enh_sr = self.in_sr
         else:
             enh = get_enhancer(name)
             self._enh, self._enh_sr = enh.stream(), enh.sample_rate
+        self._enhancer_name = name
         # Dry/wet: raw audio at the enhancer rate, delayed by the stream's own lag so the
         # two stay sample-aligned. Kept even at mix=1 so the mix can change live.
         delay = cls.stream_delay_samples if name != "none" else 0
@@ -192,7 +195,7 @@ class StreamSession:
             self._vad = SileroVADStream(WORK_SR)
             self._segmenter = OnlineSegmenter(self._vad.hop_s, self._vad_params)
             # keep the VAD timeline aligned with stream time if enabled mid-session
-            self._segmenter.index = len(self._probs)
+            self._segmenter.index = self._vad_frames
         elif not enabled:
             self._vad, self._segmenter = None, None
 
@@ -225,13 +228,15 @@ class StreamSession:
                 self._dry = new_dry
                 if tail.size:
                     self._record(np.zeros(0, np.float32), tail)
-                    self._out_samples += tail.size
                     if self.cfg.return_audio:
                         events.append(("audio", encode_payload(tail, self.cfg.encoding)))
+            # Flushing the old stream may emit padded audio. The new stream starts empty.
+            self._buffered_samples = 0
             changed = True
         if mix is not None and float(mix) != self._mix:
             self._mix, changed = float(mix), True
-        if changed:
+        # Passive, unrecorded uploads never build a summary and may run indefinitely.
+        if changed and self._retain_history and not self._rec_truncated:
             self.switches.append({"t_s": t, "enhancer": self._enhancer_name,
                                   "enhancer_mix": self._mix})  # fmt: skip
         if vad is not None:
@@ -267,7 +272,9 @@ class StreamSession:
         self._in_samples += x.size
         self._since_telemetry += x.size
         self._peak = max(self._peak, float(np.max(np.abs(x))))
-        self._clipped += int(np.count_nonzero(np.abs(x) >= 0.999))
+        clipped = int(np.count_nonzero(np.abs(x) >= 0.999))
+        self._clipped += clipped
+        self.clipped_samples += clipped
 
         x16 = self._to16_in(x)
         t = self._timers.add("resample", t)
@@ -285,7 +292,12 @@ class StreamSession:
         events: list[Event] = []
         if self._vad is not None:
             probs = self._vad.push(y16)
-            self._probs.extend(probs.tolist())
+            self._vad_frames += probs.size
+            self._speech_frames += int(
+                np.count_nonzero(probs.astype(float) >= self._vad_params.threshold)
+            )
+            if self._retain_history and not self._rec_truncated:
+                self._probs.extend(probs.tolist())
             self._interval_probs.extend(probs.tolist())
             events.extend(("json", e) for e in self._segmenter.push(probs))
             t = self._timers.add("vad", t)
@@ -298,7 +310,7 @@ class StreamSession:
         t = self._timers.add("metrics", t)
 
         self._record(x, y_client)
-        self._out_samples += y_client.size
+        self._buffered_samples += x.size - y_client.size
         if self.cfg.return_audio and y_client.size:
             events.append(("audio", encode_payload(y_client, self.cfg.encoding)))
 
@@ -312,12 +324,17 @@ class StreamSession:
     def _record(self, x: np.ndarray, y: np.ndarray) -> None:
         if not self.cfg.record or self._rec_truncated:
             return
-        if self._rec_frames / self.in_sr > get_settings().max_stream_record_s:
+        # Both sides have independent lengths while the enhancer buffers and flushes.
+        limit = max(0, get_settings().max_stream_record_s * self.in_sr)
+        if self._rec_frames + x.size > limit:
             self._rec_truncated = True
-            return
-        self._rec_in.append(x.copy())
-        self._rec_out.append(np.asarray(y, np.float32).copy())
-        self._rec_frames += x.size
+            x = x[: limit - self._rec_frames]
+        y = y[: limit - self._rec_output_frames]
+        if x.size or y.size:
+            self._rec_in.append(x.copy())
+            self._rec_out.append(np.asarray(y, np.float32).copy())
+            self._rec_frames += x.size
+            self._rec_output_frames += y.size
 
     def _telemetry(self) -> dict:
         audio_ms = self._since_telemetry / self.in_sr * 1000
@@ -330,7 +347,7 @@ class StreamSession:
             "output": self._meter_out.snapshot(),
             "latency": {
                 "algorithmic_ms": self.describe()["algorithmic_latency_ms"],
-                "buffered_ms": round((self._in_samples - self._out_samples) / self.in_sr * 1000, 1),
+                "buffered_ms": round(self._buffered_samples / self.in_sr * 1000, 1),
                 "stages_ms": stages,
                 "processing_ms": round(self._interval_proc_ms, 3),
                 "rtf": round(self._interval_proc_ms / max(audio_ms, 1e-9), 4),
@@ -342,10 +359,8 @@ class StreamSession:
                 "prob": round(ip[-1], 3) if ip else None,
                 "max_prob": round(max(ip), 3) if ip else None,
                 "in_speech": self._segmenter.in_speech,
-                "speech_ratio": round(
-                    float(np.mean(np.asarray(self._probs) >= self._vad_params.threshold)), 4
-                )
-                if self._probs
+                "speech_ratio": round(self._speech_frames / self._vad_frames, 4)
+                if self._vad_frames
                 else 0.0,
             }
         if self._mel_in is not None:
@@ -381,14 +396,17 @@ class StreamSession:
             "recording_truncated": self._rec_truncated,
         }
         if self._probs:
-            segs = probabilities_to_segments(
-                np.asarray(self._probs), VAD_HOP_S, duration, self._vad_params
-            )
+            # Do not stretch the last speech event through unrecorded audio.
+            covered = self._rec_frames / self.in_sr if self._rec_truncated else duration
+            probs = np.asarray(self._probs)
+            if self._rec_truncated:
+                probs = probs[: int(covered / VAD_HOP_S)]
+            segs = probabilities_to_segments(probs, VAD_HOP_S, covered, self._vad_params)
             speech = sum(sg.end_s - sg.start_s for sg in segs)
             summary["vad"] = {
                 "segments": [sg.model_dump() for sg in segs],
                 "speech_s": round(speech, 3),
-                "speech_ratio": round(speech / max(duration, 1e-9), 4),
+                "speech_ratio": round(speech / max(covered, 1e-9), 4),
             }
         rec_in = rec_out = None
         if self._rec_in:

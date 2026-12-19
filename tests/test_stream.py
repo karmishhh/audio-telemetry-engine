@@ -169,3 +169,23 @@ def test_live_deepfilternet3(speech48k):
     n = 48_000 * 2
     lag = int(np.argmax(np.correlate(out[d : d + n], speech48k[:n], "full"))) - (n - 1)
     assert abs(lag) <= 2
+
+
+@pytest.mark.parametrize("return_audio", [True, False])
+def test_switch_discards_old_buffer_accounting(return_audio):
+    if not available_enhancers()["gtcrn"]["available"]:
+        pytest.skip("GTCRN unavailable")
+    cfg = StreamConfig(
+        sample_rate=16_000,
+        enhancer="gtcrn",
+        telemetry_interval_ms=200,
+        vad=False,
+        mel=False,
+        return_audio=return_audio,
+        record=False,
+    )
+    session = StreamSession(cfg)
+    session.push(bytes(6400))
+    session.reconfigure(enhancer="none")
+    event = next(m for kind, m in session.push(bytes(6400)) if kind == "json")
+    assert event["latency"]["buffered_ms"] == 0

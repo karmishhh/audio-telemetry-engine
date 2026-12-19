@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { ctx2d, useCanvas } from "../hooks/useCanvas";
 import { fmt, speakerColor, stageColor } from "../lib/audio";
-import type { SpeakerProfile, SpeakerTurn, SpeechSegment, StageTiming } from "../lib/types";
+import type { SpeakerProfile, SpeakerTurn, SpeechSegment, StageTiming, TelemetryMsg } from "../lib/types";
 
 // ------------------------------------------------------------------ diarization timeline
 
@@ -85,6 +85,11 @@ export function Timeline({
 }
 
 // ------------------------------------------------------------------ latency breakdown
+
+export function StreamLatency({ latency }: { latency: TelemetryMsg["latency"] }) {
+  const stages = Object.entries(latency.stages_ms).map(([stage, ms]) => ({ stage, ms, setup_ms: 0, skipped: false }));
+  return <LatencyBar stages={stages} totalMs={latency.processing_ms} rtf={latency.rtf} />;
+}
 
 export function LatencyBar({
   stages,
@@ -198,16 +203,19 @@ export function MosGauge({ pre, post, label }: { pre?: number | null; post?: num
 
 // ------------------------------------------------------------------ live rolling chart
 
+type Point = { t: number; inDb: number; outDb: number; floorIn: number; vad: number | null };
+
 export interface LiveChartHandle {
-  push: (p: { t: number; inDb: number; outDb: number; floorIn: number; vad: number | null }) => void;
+  push: (p: Point) => void;
+  restore: (points: Point[]) => void;
   clear: () => void;
 }
 
 /** 20-second rolling level trace (input vs. enhanced) with VAD probability underlay. */
-export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?: number }>(
-  function LiveChart({ height = 120, seconds = 20 }, handle) {
+export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?: number; interval?: number; endAt?: number }>(
+  function LiveChart({ height = 120, seconds = 20, interval = 0.25, endAt }, handle) {
     const { ref, size } = useCanvas(height);
-    const pts = useRef<{ t: number; inDb: number; outDb: number; floorIn: number; vad: number | null }[]>([]);
+    const pts = useRef<Point[]>([]);
 
     const draw = () => {
       const c = ctx2d(ref.current, size.dpr);
@@ -215,7 +223,7 @@ export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?
       const { w, h } = size;
       c.clearRect(0, 0, w, h);
       const data = pts.current;
-      const tEnd = data.length ? data[data.length - 1].t : seconds;
+      const tEnd = endAt ?? (data.length ? data[data.length - 1].t : seconds);
       const tStart = tEnd - seconds;
       const X = (t: number) => ((t - tStart) / seconds) * w;
       const Y = (db: number) => h - ((Math.max(-90, Math.min(0, db)) + 90) / 90) * (h - 6) - 3;
@@ -232,7 +240,7 @@ export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?
       for (const p of data) {
         if (p.vad != null && p.vad > 0.5) {
           c.fillStyle = `rgba(167,139,250,${0.06 + 0.12 * p.vad})`;
-          c.fillRect(X(p.t) - w / (seconds * 4) - 0.5, 0, w / (seconds * 4) + 1, h);
+          c.fillRect(X(p.t) - (w * interval) / seconds - 0.5, 0, (w * interval) / seconds + 1, h);
         }
       }
       const line = (key: "inDb" | "outDb" | "floorIn", color: string, width: number, dash?: number[]) => {
@@ -240,7 +248,10 @@ export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?
         c.lineWidth = width;
         c.setLineDash(dash ?? []);
         c.beginPath();
-        data.forEach((p, i) => (i ? c.lineTo(X(p.t), Y(p[key])) : c.moveTo(X(p.t), Y(p[key]))));
+        data.forEach((p, i) => {
+          if (!i || p.t - data[i - 1].t > interval * 1.5) c.moveTo(X(p.t), Y(p[key]));
+          else c.lineTo(X(p.t), Y(p[key]));
+        });
         c.stroke();
       };
       line("floorIn", "rgba(244,114,182,0.7)", 1, [4, 3]);
@@ -250,6 +261,10 @@ export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?
     };
 
     useImperativeHandle(handle, () => ({
+      restore(points) {
+        pts.current = points;
+        draw();
+      },
       push(p) {
         pts.current.push(p);
         const cut = p.t - seconds - 1;

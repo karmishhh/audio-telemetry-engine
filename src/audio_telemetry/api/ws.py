@@ -25,14 +25,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-import time
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 
-from audio_telemetry.api import workers
-from audio_telemetry.api.jobs import Job
+from audio_telemetry.api.recording import store_recording
 from audio_telemetry.config import get_settings
 from audio_telemetry.logs import get_logger
 from audio_telemetry.processors.enhancer import EnhancerUnavailable
@@ -87,11 +85,15 @@ async def stream(ws: WebSocket) -> None:
         await _fail(ws, str(e))
         return
 
+    # A concurrent HTTP upload or WebSocket may have taken the last slot during setup.
+    if state.active_streams >= get_settings().max_streams:
+        await _fail(ws, "too many concurrent streams", TRY_AGAIN_LATER)
+        return
     state.active_streams += 1
     log.info("stream.start", extra={"session": session.id, **session.describe()})
-    await ws.send_json({"type": "ready", **session.describe()})
     client_gone = False
     try:
+        await ws.send_json({"type": "ready", **session.describe()})
         while True:
             msg = await ws.receive()
             if msg["type"] == "websocket.disconnect":
@@ -130,35 +132,11 @@ async def stream(ws: WebSocket) -> None:
 
         result = await run_in_threadpool(session.finish)
         summary = result.summary
-        cfg = session.cfg
-        enhanced_used = session.describe()["enhancer"] != "none" or bool(session.switches)
-        if result.recorded_input is not None and (cfg.diarization or cfg.profiling):
-            if not client_gone:
+        if result.recorded_input is not None:
+            if not client_gone and (cfg.diarization or cfg.profiling):
                 await ws.send_json({"type": "status", "message": "analysing recording: "
                                     "diarization / speaker profiling"})  # fmt: skip
-            enhanced = enhanced_used and result.recorded_output is not None
-            source = result.recorded_output if enhanced else result.recorded_input
-            raw = None  # un-enhanced audio for the diarizer (see diarization.pick_source)
-            if enhanced and cfg.diarization:
-                raw = (result.recorded_input.samples, result.recorded_input.sample_rate)
-            t0 = time.perf_counter()
-            try:
-                extra = await asyncio.get_running_loop().run_in_executor(
-                    state.batch_pool, workers.analyze_recording, source.samples,
-                    source.sample_rate, (summary.get("vad") or {}).get("segments", []),
-                    cfg.diarization, cfg.num_speakers, cfg.profiling, raw,
-                )  # fmt: skip
-                summary.update(extra)
-            except Exception as e:  # noqa: BLE001 - the stream itself succeeded
-                log.exception("stream.post_analysis_failed", extra={"session": session.id})
-                summary["note"] = f"post-session analysis failed: {e}"
-            summary["post_analysis_ms"] = round((time.perf_counter() - t0) * 1000, 1)
-        if result.recorded_input is not None:
-            signals = {"original": result.recorded_input}
-            if result.recorded_output is not None and enhanced_used:
-                signals["enhanced"] = result.recorded_output
-            job = state.jobs.put(Job("stream", summary, signals, f"stream-{session.id}"))
-            summary["job_id"] = job.id
+            await store_recording(state, session, result)
         log.info("stream.end", extra={"session": session.id, "duration_s":
                                       summary["duration_s"], "rtf": summary["rtf"]})  # fmt: skip
         if not client_gone:
