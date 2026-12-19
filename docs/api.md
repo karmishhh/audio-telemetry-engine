@@ -86,8 +86,10 @@ optional report. Neither endpoint sends audio back to the publisher.
 
 Click a speech lane, **Last gap**, **Overlap** or **Clipped in view** to freeze
 a point on the shared clock. Step by 200 ms using the arrow keys or the buttons.
-Hatching marks periods with no level measurements in this browser. Voice activity
-events can still be visible there. **Resume** returns to the live source.
+Hatching marks periods with no level measurements in this browser. The live
+view gives a trailing track two seconds to catch up before marking its
+unmeasured tail. Freezing the view shows all missing measurements immediately.
+Voice activity events can still be visible there. **Resume** returns to the live source.
 
 Session history is off by default. To enable it on a trusted server, set
 `ATE_MONITOR_HISTORY_S=3600` before startup. For each call the server keeps
@@ -101,6 +103,8 @@ Give each simultaneous call its own `source`. Once its last track disconnects,
 Select an event to inspect the levels around it. **Export JSON** saves a copy
 that **Open JSON** reads locally in the browser. Treat exported files as
 sensitive. Deleting a session does not remove exports or separate recordings.
+
+![Review of a completed synthetic call with 207 clipped samples on the caller track at 1.7 seconds](images/monitor-review.png)
 
 - `GET /v1/monitor/sessions` lists completed sessions and the configured limits.
 - `GET /v1/monitor/sessions/{id}` returns the measurements used by Review.

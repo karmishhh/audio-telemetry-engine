@@ -87,9 +87,12 @@ curl -F file=@samples/demo_call_noisy.wav \
 
 In the dashboard, the **Live** tab streams your microphone through the server and back; pick an
 enhancer and switch it mid-stream. **Monitor** groups [external HTTP tracks](docs/api.md#monitor-external-audio-over-http)
-by source. Check speech gaps and overlap, freeze the display and compare raw and
-enhanced audio on individual tracks. The publisher can opt into shared session
-reports. The default upload endpoint keeps no recording.
+by source. Click a pause, overlap or clipping event to compare levels across
+tracks. To [review completed calls](docs/api.md#inspect-levels-and-revisit-a-completed-call)
+on a trusted local server, start it with `ATE_MONITOR_HISTORY_S=3600 make serve`.
+This enables shared, in-memory measurements for up to one hour of each call.
+History is off by default. Audio recording and session reports require a
+separate opt-in from the publisher.
 
 ### Run the tests
 
