@@ -1,3 +1,4 @@
+import type { Review, SessionList } from "./review";
 import type { MonitorReports } from "./monitor";
 import type { Capabilities, JobResponse, PipelineConfig, PipelineReport, Visuals } from "./types";
 
@@ -56,6 +57,17 @@ export const api = {
       method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enhancer, enhancer_mix: mix }),
     }).then((r) => json(r)),
+
+  completedSessions: () =>
+    fetch("/v1/monitor/sessions", {cache:"no-store"}).then((r) => json<SessionList>(r)),
+
+  sessionReview: (id: string) =>
+    fetch(`/v1/monitor/sessions/${id}`, {cache:"no-store"}).then((r) => json<Review>(r)),
+
+  deleteReview: async (id: string) => {
+    const res = await fetch(`/v1/monitor/sessions/${id}`, { method:"DELETE" });
+    if (!res.ok && res.status !== 404) throw new ApiError(res.status, "Could not delete session");
+  },
 
   monitorReports: () => fetch("/v1/monitor/reports", { cache: "no-store" }).then((r) => json<MonitorReports>(r)),
 

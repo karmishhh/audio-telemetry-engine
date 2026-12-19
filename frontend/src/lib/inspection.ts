@@ -14,6 +14,12 @@ export interface Reading {
   snr: number | null;
   clipped?: number;
   processing?: number;
+  enhancer?: string;
+  mix?: number;
+}
+
+export function chartPoint(r: Reading) {
+  return { t: r.end / 1000, inDb: r.rms, outDb: r.out, floorIn: r.floor, vad: r.vad };
 }
 
 export type Readings = Map<string, Reading[]>;

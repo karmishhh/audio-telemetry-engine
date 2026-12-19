@@ -212,8 +212,8 @@ export interface LiveChartHandle {
 }
 
 /** 20-second rolling level trace (input vs. enhanced) with VAD probability underlay. */
-export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?: number; interval?: number }>(
-  function LiveChart({ height = 120, seconds = 20, interval = 0.25 }, handle) {
+export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?: number; interval?: number; endAt?: number }>(
+  function LiveChart({ height = 120, seconds = 20, interval = 0.25, endAt }, handle) {
     const { ref, size } = useCanvas(height);
     const pts = useRef<Point[]>([]);
 
@@ -223,7 +223,7 @@ export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?
       const { w, h } = size;
       c.clearRect(0, 0, w, h);
       const data = pts.current;
-      const tEnd = data.length ? data[data.length - 1].t : seconds;
+      const tEnd = endAt ?? (data.length ? data[data.length - 1].t : seconds);
       const tStart = tEnd - seconds;
       const X = (t: number) => ((t - tStart) / seconds) * w;
       const Y = (db: number) => h - ((Math.max(-90, Math.min(0, db)) + 90) / 90) * (h - 6) - 3;

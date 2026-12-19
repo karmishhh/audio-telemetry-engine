@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useStreamCharts } from "../hooks/useStreamCharts";
-import { PERIOD_MS, type Reading } from "../lib/inspection";
+import { chartPoint, PERIOD_MS, type Reading } from "../lib/inspection";
 import { api } from "../lib/api";
 import { enhancerOptions, fmt, MIX_OPTIONS } from "../lib/audio";
 import { position, type Track } from "../lib/monitor";
@@ -41,15 +41,7 @@ export function MonitorTrack({ track, color, caps, active, cursor, readings }: P
     if (skipped > 0.001) {
       // Scalar samples continued arriving while frozen. Restore them, leaving holes
       // for missed messages. We do not retain a second copy of the spectrogram.
-      chart.current?.restore(
-        (readings ?? []).slice(0, -1).map((r) => ({
-          t: r.end / 1000,
-          inDb: r.rms,
-          outDb: r.out,
-          floorIn: r.floor,
-          vad: r.vad,
-        })),
-      );
+      chart.current?.restore((readings ?? []).slice(0, -1).map(chartPoint));
       specIn.current?.skip(skipped);
       specOut.current?.skip(skipped);
     }

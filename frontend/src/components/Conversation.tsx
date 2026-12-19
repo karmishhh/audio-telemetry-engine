@@ -7,6 +7,7 @@ interface Props {
   source: string;
   history: Readings;
   cursor?: number;
+  review?: boolean;
   inspect: (time: number) => void;
 }
 
@@ -16,8 +17,8 @@ const jump =
 const stripes = "repeating-linear-gradient(120deg, transparent 0 3px, rgb(212 212 216 / 0.35) 3px 5px)";
 const mid = (span: { start: number; end: number }) => (span.start + span.end) / 2;
 
-export function Conversation({ tracks, source, history, cursor, inspect }: Props) {
-  const { start, end, rows, lastGap, gap, overlap, overlaps } = speechTimeline(tracks);
+export function Conversation({ tracks, source, history, cursor, inspect, review }: Props) {
+  const { start, end, rows, lastGap, gap, overlap, overlaps } = speechTimeline(tracks, review ? Infinity : 20);
   const length = Math.max(0.001, end - start);
   const pct = (time: number) => (100 * time) / length + "%";
   const recent = tracks.map((t) => history.get(t.session_id) ?? []);
@@ -35,7 +36,7 @@ export function Conversation({ tracks, source, history, cursor, inspect }: Props
         <div className="flex items-center gap-3">
           <h2 className="break-all font-mono font-semibold text-zinc-100">{source}</h2>
           <span>
-            Audio time <b className="font-mono text-zinc-200">{fmt.time(end)}</b>
+            {review ? "Duration" : "Audio time"} <b className="font-mono text-zinc-200">{fmt.time(end)}</b>
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -190,16 +191,24 @@ export function Conversation({ tracks, source, history, cursor, inspect }: Props
             <table className="w-full whitespace-nowrap text-right font-mono text-xs text-zinc-200">
               <thead className="font-sans text-[11px] text-zinc-400">
                 <tr>
-                  {["Track", "Speech", "Clipped", "Input RMS", "Peak", "SNR", "DSP time", "Window (s)"].map(
-                    (title) => (
-                      <th
-                        key={title}
-                        className="px-2 py-1 font-medium first:sticky first:left-0 first:bg-zinc-900 first:pl-0 first:text-left"
-                      >
-                        {title}
-                      </th>
-                    ),
-                  )}
+                  {[
+                    "Track",
+                    "Speech",
+                    "Clipped",
+                    "Input RMS",
+                    "Peak",
+                    "SNR",
+                    ...(review ? ["Output RMS", "Enhancer"] : []),
+                    "DSP time",
+                    "Window (s)",
+                  ].map((title) => (
+                    <th
+                      key={title}
+                      className="px-2 py-1 font-medium first:sticky first:left-0 first:bg-zinc-900 first:pl-0 first:text-left"
+                    >
+                      {title}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -217,7 +226,7 @@ export function Conversation({ tracks, source, history, cursor, inspect }: Props
                       </th>
                       <td className={speech ? "text-emerald-300" : "text-zinc-400"}>{state}</td>
                       {!sample ? (
-                        <td colSpan={6} className="text-left text-zinc-500">
+                        <td colSpan={review ? 8 : 6} className="text-left text-zinc-500">
                           No levels at this time
                         </td>
                       ) : (
@@ -228,6 +237,14 @@ export function Conversation({ tracks, source, history, cursor, inspect }: Props
                           <td>{sample.rms.toFixed(1)} dBFS</td>
                           <td>{sample.peak == null ? "—" : sample.peak.toFixed(1) + " dBFS"}</td>
                           <td>{fmt.db(sample.snr)}</td>
+                          {review && (
+                            <>
+                              <td>{sample.out.toFixed(1)} dBFS</td>
+                              <td>
+                                {sample.enhancer === "none" ? "Raw" : sample.enhancer + " " + fmt.pct(sample.mix)}
+                              </td>
+                            </>
+                          )}
                           <td>{fmt.ms(sample.processing)}</td>
                           <td className="text-zinc-400">
                             {((sample.end - PERIOD_MS) / 1000).toFixed(3)}–{(sample.end / 1000).toFixed(3)}

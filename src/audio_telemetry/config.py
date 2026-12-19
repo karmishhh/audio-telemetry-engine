@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     batch_executor: Literal["process", "thread"] = "process"
     max_concurrent_jobs: int = Field(default_factory=lambda: max(1, (os.cpu_count() or 2) // 4))
     max_streams: int = 8
+    monitor_history_s: int = Field(0, ge=0, le=3600)  # opt-in numeric review, no audio
     max_stream_record_s: int = 300  # per-session recording cap for the final report
     warmup_enhancers: list[str] = ["gtcrn", "rnnoise"]
     warmup_diarization: bool = True

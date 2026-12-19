@@ -82,6 +82,37 @@ pending setting wins. The feed shows the applied settings, `output` levels and
 the comparison signal. Settings affect everyone viewing this track and its
 optional report. Neither endpoint sends audio back to the publisher.
 
+### Inspect levels and revisit a completed call
+
+Click a speech lane, **Last gap**, **Overlap** or **Clipped in view** to freeze
+a point on the shared clock. Step by 200 ms using the arrow keys or the buttons.
+Hatching marks periods with no level measurements in this browser. Voice activity
+events can still be visible there. **Resume** returns to the live source.
+
+Session history is off by default. To enable it on a trusted server, set
+`ATE_MONITOR_HISTORY_S=3600` before startup. For each call the server keeps
+numeric levels, clipping counts, voice activity events, processing times and
+enhancer settings in memory. It stores no audio, spectrograms or transcripts
+in the history. Collection works with the browser closed. Anyone with server
+access can view, export and delete these measurements. Use opaque labels.
+
+Give each simultaneous call its own `source`. Once its last track disconnects,
+**Session history → Review** opens the aligned tracks and an event list.
+Select an event to inspect the levels around it. **Export JSON** saves a copy
+that **Open JSON** reads locally in the browser. Treat exported files as
+sensitive. Deleting a session does not remove exports or separate recordings.
+
+- `GET /v1/monitor/sessions` lists completed sessions and the configured limits.
+- `GET /v1/monitor/sessions/{id}` returns the measurements used by Review.
+- `DELETE /v1/monitor/sessions/{id}` removes the session for all viewers.
+
+The history covers complete 200 ms windows up to the configured audio time
+(maximum one hour), with a limit of 64 tracks and 36,000 measurements per call.
+That covers one hour for two simultaneous tracks. The server labels partial
+sessions. Completed sessions expire after `ATE_JOB_TTL_S` (default 30 minutes),
+on server restart, or earlier when the oldest entries are evicted to stay under
+`ATE_MAX_JOBS` sessions and 72,000 total measurements.
+
 ### Opt into a shared recording
 
 `POST /v1/ingest` never records. Viewers cannot turn on recording.

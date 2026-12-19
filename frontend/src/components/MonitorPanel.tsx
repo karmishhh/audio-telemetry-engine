@@ -5,6 +5,7 @@ import type { Track } from "../lib/monitor";
 import { Conversation } from "./Conversation";
 import type { Capabilities } from "../lib/types";
 import { MonitorReports } from "./MonitorReports";
+import { SessionHistory } from "./SessionHistory";
 import { MonitorTrack } from "./MonitorTrack";
 import { Button, Card, Pill } from "./ui";
 
@@ -71,6 +72,7 @@ export function MonitorPanel({ caps, presets }: { caps: Capabilities | null; pre
           </div>
         )}
       </div>
+      <SessionHistory publishing={tracks.map((t) => t.session_id).join()} />
       {sources.map((source) => {
         const group = shown.filter((t) => t.source === source);
         const selected = cursor?.source === source ? cursor.time : undefined;

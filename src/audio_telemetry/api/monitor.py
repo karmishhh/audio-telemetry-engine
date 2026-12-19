@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.datastructures import State
 from starlette.requests import ClientDisconnect
 
+from audio_telemetry.api import review
 from audio_telemetry.api.recording import store_recording
 from audio_telemetry.config import get_settings
 from audio_telemetry.logs import get_logger
@@ -27,6 +28,7 @@ from audio_telemetry.stream import StreamError, StreamSession
 
 log = get_logger(__name__)
 router = APIRouter(tags=["monitor"])
+router.include_router(review.router)
 # RFC 4856 §2.1.15, non-RTP registration.
 RATES = {"8000", "11025", "16000", "22050", "24000", "32000", "44100", "48000"}
 LABEL = r"^[a-zA-Z0-9_.-]+$"
@@ -59,6 +61,8 @@ class Monitor:
     """Keep just the latest snapshot per active upload. Slow readers skip updates."""
 
     def __init__(self) -> None:
+        cfg = get_settings()
+        self.history = review.History(cfg.monitor_history_s, cfg.job_ttl_s, cfg.max_jobs)
         self.tracks: dict[str, dict] = {}
         self.changes: dict[str, Comparison] = {}
         self.processing: dict[str, dict] = {}
@@ -183,6 +187,7 @@ async def _upload(
         raise HTTPException(403, "Stream recording disabled")
     state.active_streams += 1
     processing = False
+    completed = False
     session = None
     try:
         config = StreamConfig(
@@ -205,8 +210,10 @@ async def _upload(
             offset_ms=offset_ms,
             recording=recording,
         )
+        state.monitor.history.start(info)
         state.monitor.update(session.id, info)
         samples = await _receive(request, session, info)
+        completed = True
         if tasks is not None:
             state.monitor.processing[session.id] = info
             tasks.add_task(_report, state, session, info)
@@ -217,6 +224,7 @@ async def _upload(
     finally:
         if session is not None:
             state.monitor.update(session.id, None)
+            state.monitor.history.finish(info, completed)
         if not processing:
             state.active_streams -= 1
 
@@ -260,6 +268,7 @@ async def _receive(request: Request, session: StreamSession, info: dict) -> int:
                 continue
             if msg["type"] == "vad":
                 speech.append(msg)
+                monitor.history.observe(info, msg)
             elif msg["type"] == "telemetry":
                 # Keep the onset of an utterance spanning the left edge of the chart.
                 while len(speech) >= 2 and speech[1]["t_s"] <= msg["t_s"] - 20:
@@ -281,6 +290,7 @@ async def _receive(request: Request, session: StreamSession, info: dict) -> int:
                 }
                 if current["enhancer"] != "none":
                     snapshot.update(output=msg["output"], mel_out=msg.get("mel_out"))
+                monitor.history.observe(info, snapshot)
                 monitor.update(session.id, snapshot)
     if not samples:
         raise HTTPException(400, "Expected complete 16-bit samples")
