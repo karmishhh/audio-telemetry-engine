@@ -141,7 +141,7 @@ class StreamSession:
         self._interval_probs: list[float] = []
         self._timers = _Timers()
         self._in_samples = 0
-        self._out_samples = 0
+        self._buffered_samples = 0
         self._since_telemetry = 0
         self._interval_proc_ms = 0.0
         self._total_proc_ms = 0.0
@@ -228,9 +228,10 @@ class StreamSession:
                 self._dry = new_dry
                 if tail.size:
                     self._record(np.zeros(0, np.float32), tail)
-                    self._out_samples += tail.size
                     if self.cfg.return_audio:
                         events.append(("audio", encode_payload(tail, self.cfg.encoding)))
+            # Flushing the old stream may emit padded audio. The new stream starts empty.
+            self._buffered_samples = 0
             changed = True
         if mix is not None and float(mix) != self._mix:
             self._mix, changed = float(mix), True
@@ -309,7 +310,7 @@ class StreamSession:
         t = self._timers.add("metrics", t)
 
         self._record(x, y_client)
-        self._out_samples += y_client.size
+        self._buffered_samples += x.size - y_client.size
         if self.cfg.return_audio and y_client.size:
             events.append(("audio", encode_payload(y_client, self.cfg.encoding)))
 
@@ -346,7 +347,7 @@ class StreamSession:
             "output": self._meter_out.snapshot(),
             "latency": {
                 "algorithmic_ms": self.describe()["algorithmic_latency_ms"],
-                "buffered_ms": round((self._in_samples - self._out_samples) / self.in_sr * 1000, 1),
+                "buffered_ms": round(self._buffered_samples / self.in_sr * 1000, 1),
                 "stages_ms": stages,
                 "processing_ms": round(self._interval_proc_ms, 3),
                 "rtf": round(self._interval_proc_ms / max(audio_ms, 1e-9), 4),
