@@ -1,0 +1,80 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "audio-telemetry-engine"
+version = "0.1.0"
+description = "Clean up, measure and understand speech audio before ASR: codec detection, quality telemetry, live noise suppression, VAD and diarization."
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Kartik Mishra" }]
+keywords = ["speech", "asr", "audio", "g711", "telephony", "dnsmos", "vad", "denoising"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: Multimedia :: Sound/Audio :: Analysis",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+# Core = zero-PyTorch. Everything here ships prebuilt wheels for macOS arm64,
+# Windows x64 and manylinux, so no system ffmpeg / libsndfile is required.
+dependencies = [
+  "numpy>=1.26,<3",
+  "scipy>=1.11",
+  "soundfile>=0.12.1",   # bundles libsndfile >=1.2: WAV/FLAC/OGG-Vorbis/Opus/MP3/G.711-in-WAV
+  "soxr>=0.3.7",         # high-quality, fast resampling (no torchaudio needed)
+  "av>=12.0",            # PyAV: bundled libav* for WebM/Opus, M4A/AAC, probe metadata
+  "onnxruntime>=1.17",   # DNSMOS, Silero VAD, GTCRN — all ONNX
+  "pydantic>=2.6",
+  "pydantic-settings>=2.2",
+]
+
+[project.urls]
+Repository = "https://github.com/karmishhh/audio-telemetry-engine"
+Documentation = "https://github.com/karmishhh/audio-telemetry-engine/tree/main/docs"
+
+[project.optional-dependencies]
+api = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "python-multipart>=0.0.9",
+]
+# Phase 2 backends — kept optional so the core stays lightweight.
+rnnoise = ["pyrnnoise>=0.3"]
+dfn = ["deepfilternet>=0.5.6", "torch>=2.1", "torchaudio>=2.1", "onnx>=1.16"]  # onnx: export only
+diar-onnx = ["sherpa-onnx>=1.10"]         # CPU-friendly diarization fallback (no torch)
+diar-nemo = ["nemo_toolkit[asr]>=2.0"]    # NVIDIA Sortformer — CUDA box recommended
+train = ["scikit-learn>=1.4"]             # scripts/train_gender_head.py, train_router.py
+eval = ["faster-whisper>=1.0", "jiwer>=3.0", "whisper-normalizer>=0.0.10", "scikit-learn>=1.4", "pyarrow>=15,<20"]  # pyarrow: AMI parquet
+dev = [
+  "pytest>=8",
+  "pytest-cov>=5",
+  "ruff>=0.5",
+  "mypy>=1.10",
+  "httpx>=0.27",
+]
+
+[project.scripts]
+ate-probe = "audio_telemetry.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/audio_telemetry"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -q"
+markers = [
+  "models: tests that need downloaded models / tests/data clips (skipped if absent)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "NPY", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true

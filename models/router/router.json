@@ -1,0 +1,149 @@
+{
+ "name": "whisper-base.en/tree-d3",
+ "asr": "whisper-base.en",
+ "features": [
+  "snr_db",
+  "noise_variability_db",
+  "noise_flatness",
+  "bandwidth_hz",
+  "noise_floor_dbfs",
+  "active_ratio",
+  "crest_db"
+ ],
+ "enhancers": [
+  "gtcrn",
+  "rnnoise",
+  "deepfilternet3"
+ ],
+ "nodes": [
+  {
+   "feature": 0,
+   "threshold": 5.325000047683716,
+   "left": 1,
+   "right": 6
+  },
+  {
+   "feature": 1,
+   "threshold": 1.2050000429153442,
+   "left": 2,
+   "right": 3
+  },
+  {
+   "value": [
+    0.10299884259003711,
+    0.11291878260528096,
+    0.07275433374020077
+   ],
+   "n": 77
+  },
+  {
+   "feature": 5,
+   "threshold": 0.03590000048279762,
+   "left": 4,
+   "right": 5
+  },
+  {
+   "value": [
+    0.08006024797070686,
+    0.6535576345593125,
+    0.13293467146150964
+   ],
+   "n": 40
+  },
+  {
+   "value": [
+    0.10304666952601967,
+    0.20918995259501877,
+    0.17979341936615534
+   ],
+   "n": 64
+  },
+  {
+   "feature": 0,
+   "threshold": 15.005000114440918,
+   "left": 7,
+   "right": 10
+  },
+  {
+   "feature": 3,
+   "threshold": 3929.699951171875,
+   "left": 8,
+   "right": 9
+  },
+  {
+   "value": [
+    0.0810302263380254,
+    0.06270973430995565,
+    0.13030251421367312
+   ],
+   "n": 179
+  },
+  {
+   "value": [
+    0.054406483941111805,
+    0.09255928381133369,
+    0.05236816610807333
+   ],
+   "n": 403
+  },
+  {
+   "feature": 2,
+   "threshold": 0.0008499999967170879,
+   "left": 11,
+   "right": 12
+  },
+  {
+   "value": [
+    0.04332533211082327,
+    0.01243298447303162,
+    0.06892502290965086
+   ],
+   "n": 115
+  },
+  {
+   "value": [
+    0.011082861285876931,
+    0.011587107897662156,
+    0.008618362602402561
+   ],
+   "n": 442
+  }
+ ],
+ "medians": {
+  "snr_db": 12.735,
+  "noise_variability_db": 2.48,
+  "noise_flatness": 0.049949999999999994,
+  "bandwidth_hz": 8000.0,
+  "noise_floor_dbfs": -36.615,
+  "active_ratio": 0.5147,
+  "crest_db": 19.145
+ },
+ "margin_pp": 0.5,
+ "meta": {
+  "units": 1320,
+  "noise_types": [
+   "aircon",
+   "babble",
+   "typing",
+   "vacuum"
+  ],
+  "feature_set": "cheap",
+  "cv_wer": {
+   "cheap": {
+    "cv_utt": 0.11791333666333666,
+    "lono": 0.12578983516483516
+   },
+   "with_dnsmos": {
+    "cv_utt": 0.11791333666333666,
+    "lono": 0.12578983516483516
+   }
+  },
+  "baselines": {
+   "none": 0.11791333666333666,
+   "gtcrn": 0.16196303696303696,
+   "rnnoise": 0.19552322677322678,
+   "deepfilternet3": 0.17726023976023977,
+   "oracle": 0.09858891108891109
+  }
+ }
+}

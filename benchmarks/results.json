@@ -1,0 +1,425 @@
+{
+ "machine": "arm64 / Darwin 24.6.0",
+ "rows": [
+  {
+   "condition": "pink 0 dB",
+   "backend": "noisy",
+   "si_sdr": -3.135037369264472,
+   "sig": 3.195,
+   "bak": 1.595,
+   "ovrl": 1.713,
+   "windows": 3
+  },
+  {
+   "condition": "pink 0 dB",
+   "backend": "gtcrn",
+   "si_sdr": 5.816219675642614,
+   "rtf": 0.06534587914939038,
+   "sig": 2.623,
+   "bak": 4.022,
+   "ovrl": 2.396,
+   "windows": 3,
+   "si_sdr_i": 8.951257044907086
+  },
+  {
+   "condition": "pink 0 dB",
+   "backend": "rnnoise",
+   "si_sdr": 8.994446456204862,
+   "rtf": 0.08092307709739543,
+   "sig": 2.742,
+   "bak": 4.099,
+   "ovrl": 2.556,
+   "windows": 3,
+   "si_sdr_i": 12.129483825469334
+  },
+  {
+   "condition": "pink 0 dB",
+   "backend": "deepfilternet3",
+   "si_sdr": 10.808431740354031,
+   "rtf": 0.04423963954905048,
+   "sig": 2.993,
+   "bak": 4.098,
+   "ovrl": 2.757,
+   "windows": 3,
+   "si_sdr_i": 13.943469109618503
+  },
+  {
+   "condition": "pink 5 dB",
+   "backend": "noisy",
+   "si_sdr": 1.8436963188435258,
+   "sig": 3.397,
+   "bak": 1.891,
+   "ovrl": 2.022,
+   "windows": 3
+  },
+  {
+   "condition": "pink 5 dB",
+   "backend": "gtcrn",
+   "si_sdr": 10.044372065598633,
+   "rtf": 0.04392221875023097,
+   "sig": 2.859,
+   "bak": 4.067,
+   "ovrl": 2.639,
+   "windows": 3,
+   "si_sdr_i": 8.200675746755108
+  },
+  {
+   "condition": "pink 5 dB",
+   "backend": "rnnoise",
+   "si_sdr": 11.895575204934099,
+   "rtf": 0.06494543124572374,
+   "sig": 3.094,
+   "bak": 4.145,
+   "ovrl": 2.884,
+   "windows": 3,
+   "si_sdr_i": 10.051878886090574
+  },
+  {
+   "condition": "pink 5 dB",
+   "backend": "deepfilternet3",
+   "si_sdr": 13.765441831180915,
+   "rtf": 0.03372319579939358,
+   "sig": 3.24,
+   "bak": 4.132,
+   "ovrl": 3.007,
+   "windows": 3,
+   "si_sdr_i": 11.92174551233739
+  },
+  {
+   "condition": "pink 10 dB",
+   "backend": "noisy",
+   "si_sdr": 6.831714477462889,
+   "sig": 3.429,
+   "bak": 2.088,
+   "ovrl": 2.138,
+   "windows": 3
+  },
+  {
+   "condition": "pink 10 dB",
+   "backend": "gtcrn",
+   "si_sdr": 13.670650196734524,
+   "rtf": 0.04286870625219308,
+   "sig": 3.169,
+   "bak": 4.103,
+   "ovrl": 2.942,
+   "windows": 3,
+   "si_sdr_i": 6.838935719271635
+  },
+  {
+   "condition": "pink 10 dB",
+   "backend": "rnnoise",
+   "si_sdr": 14.163869324313099,
+   "rtf": 0.06540185625199228,
+   "sig": 3.414,
+   "bak": 4.172,
+   "ovrl": 3.18,
+   "windows": 3,
+   "si_sdr_i": 7.3321548468502105
+  },
+  {
+   "condition": "pink 10 dB",
+   "backend": "deepfilternet3",
+   "si_sdr": 16.496609863376918,
+   "rtf": 0.02940137709956616,
+   "sig": 3.461,
+   "bak": 4.179,
+   "ovrl": 3.228,
+   "windows": 3,
+   "si_sdr_i": 9.66489538591403
+  },
+  {
+   "condition": "white 0 dB",
+   "backend": "noisy",
+   "si_sdr": -3.205648954653017,
+   "sig": 2.54,
+   "bak": 1.321,
+   "ovrl": 1.442,
+   "windows": 3
+  },
+  {
+   "condition": "white 0 dB",
+   "backend": "gtcrn",
+   "si_sdr": 9.616887012605348,
+   "rtf": 0.04302920830086805,
+   "sig": 2.58,
+   "bak": 3.99,
+   "ovrl": 2.35,
+   "windows": 3,
+   "si_sdr_i": 12.822535967258364
+  },
+  {
+   "condition": "white 0 dB",
+   "backend": "rnnoise",
+   "si_sdr": 9.134023316275195,
+   "rtf": 0.0653168604534585,
+   "sig": 2.811,
+   "bak": 4.117,
+   "ovrl": 2.616,
+   "windows": 3,
+   "si_sdr_i": 12.339672270928212
+  },
+  {
+   "condition": "white 0 dB",
+   "backend": "deepfilternet3",
+   "si_sdr": 11.053768563423807,
+   "rtf": 0.0280229062482249,
+   "sig": 2.992,
+   "bak": 4.095,
+   "ovrl": 2.762,
+   "windows": 3,
+   "si_sdr_i": 14.259417518076823
+  },
+  {
+   "condition": "white 5 dB",
+   "backend": "noisy",
+   "si_sdr": 1.803939819098424,
+   "sig": 3.121,
+   "bak": 1.547,
+   "ovrl": 1.698,
+   "windows": 3
+  },
+  {
+   "condition": "white 5 dB",
+   "backend": "gtcrn",
+   "si_sdr": 13.077777648530908,
+   "rtf": 0.042202420852845535,
+   "sig": 2.839,
+   "bak": 4.031,
+   "ovrl": 2.593,
+   "windows": 3,
+   "si_sdr_i": 11.273837829432484
+  },
+  {
+   "condition": "white 5 dB",
+   "backend": "rnnoise",
+   "si_sdr": 12.050918265418991,
+   "rtf": 0.06492522709886543,
+   "sig": 3.197,
+   "bak": 4.179,
+   "ovrl": 2.999,
+   "windows": 3,
+   "si_sdr_i": 10.246978446320567
+  },
+  {
+   "condition": "white 5 dB",
+   "backend": "deepfilternet3",
+   "si_sdr": 13.861154175039815,
+   "rtf": 0.02768843750236556,
+   "sig": 3.201,
+   "bak": 4.135,
+   "ovrl": 2.975,
+   "windows": 3,
+   "si_sdr_i": 12.05721435594139
+  },
+  {
+   "condition": "white 10 dB",
+   "backend": "noisy",
+   "si_sdr": 6.809327341828998,
+   "sig": 3.291,
+   "bak": 1.699,
+   "ovrl": 1.839,
+   "windows": 3
+  },
+  {
+   "condition": "white 10 dB",
+   "backend": "gtcrn",
+   "si_sdr": 15.875644815293564,
+   "rtf": 0.04207023539929651,
+   "sig": 3.078,
+   "bak": 4.109,
+   "ovrl": 2.849,
+   "windows": 3,
+   "si_sdr_i": 9.066317473464565
+  },
+  {
+   "condition": "white 10 dB",
+   "backend": "rnnoise",
+   "si_sdr": 14.349335385140108,
+   "rtf": 0.06462197080254554,
+   "sig": 3.384,
+   "bak": 4.188,
+   "ovrl": 3.165,
+   "windows": 3,
+   "si_sdr_i": 7.5400080433111105
+  },
+  {
+   "condition": "white 10 dB",
+   "backend": "deepfilternet3",
+   "si_sdr": 16.340280489799607,
+   "rtf": 0.029179797950200738,
+   "sig": 3.405,
+   "bak": 4.156,
+   "ovrl": 3.171,
+   "windows": 3,
+   "si_sdr_i": 9.53095314797061
+  },
+  {
+   "condition": "babble 0 dB",
+   "backend": "noisy",
+   "si_sdr": -3.173675659696959,
+   "sig": 1.201,
+   "bak": 1.101,
+   "ovrl": 1.116,
+   "windows": 3
+  },
+  {
+   "condition": "babble 0 dB",
+   "backend": "gtcrn",
+   "si_sdr": 2.364044433093223,
+   "rtf": 0.042212485446361823,
+   "sig": 3.016,
+   "bak": 2.922,
+   "ovrl": 2.329,
+   "windows": 3,
+   "si_sdr_i": 5.537720092790182
+  },
+  {
+   "condition": "babble 0 dB",
+   "backend": "rnnoise",
+   "si_sdr": 4.371688600607952,
+   "rtf": 0.06585313125397078,
+   "sig": 2.918,
+   "bak": 3.731,
+   "ovrl": 2.568,
+   "windows": 3,
+   "si_sdr_i": 7.545364260304911
+  },
+  {
+   "condition": "babble 0 dB",
+   "backend": "deepfilternet3",
+   "si_sdr": 4.741073920506014,
+   "rtf": 0.028021347901085392,
+   "sig": 3.01,
+   "bak": 3.584,
+   "ovrl": 2.577,
+   "windows": 3,
+   "si_sdr_i": 7.914749580202972
+  },
+  {
+   "condition": "babble 5 dB",
+   "backend": "noisy",
+   "si_sdr": 1.838205367784925,
+   "sig": 1.874,
+   "bak": 1.518,
+   "ovrl": 1.499,
+   "windows": 3
+  },
+  {
+   "condition": "babble 5 dB",
+   "backend": "gtcrn",
+   "si_sdr": 7.985404344857336,
+   "rtf": 0.04214394584996626,
+   "sig": 3.054,
+   "bak": 3.322,
+   "ovrl": 2.523,
+   "windows": 3,
+   "si_sdr_i": 6.147198977072412
+  },
+  {
+   "condition": "babble 5 dB",
+   "backend": "rnnoise",
+   "si_sdr": 7.038890272890621,
+   "rtf": 0.06471681040129625,
+   "sig": 3.111,
+   "bak": 3.785,
+   "ovrl": 2.747,
+   "windows": 3,
+   "si_sdr_i": 5.200684905105696
+  },
+  {
+   "condition": "babble 5 dB",
+   "backend": "deepfilternet3",
+   "si_sdr": 8.54758022811135,
+   "rtf": 0.027990825002780183,
+   "sig": 3.203,
+   "bak": 3.899,
+   "ovrl": 2.879,
+   "windows": 3,
+   "si_sdr_i": 6.709374860326426
+  },
+  {
+   "condition": "babble 10 dB",
+   "backend": "noisy",
+   "si_sdr": 6.84487942836167,
+   "sig": 2.895,
+   "bak": 2.217,
+   "ovrl": 2.085,
+   "windows": 3
+  },
+  {
+   "condition": "babble 10 dB",
+   "backend": "gtcrn",
+   "si_sdr": 12.917213326273698,
+   "rtf": 0.042063570849131794,
+   "sig": 3.191,
+   "bak": 3.721,
+   "ovrl": 2.795,
+   "windows": 3,
+   "si_sdr_i": 6.072333897912028
+  },
+  {
+   "condition": "babble 10 dB",
+   "backend": "rnnoise",
+   "si_sdr": 11.447507536303153,
+   "rtf": 0.0650162249978166,
+   "sig": 3.249,
+   "bak": 3.843,
+   "ovrl": 2.883,
+   "windows": 3,
+   "si_sdr_i": 4.602628107941483
+  },
+  {
+   "condition": "babble 10 dB",
+   "backend": "deepfilternet3",
+   "si_sdr": 11.582489534107722,
+   "rtf": 0.028485914552584292,
+   "sig": 3.382,
+   "bak": 4.047,
+   "ovrl": 3.091,
+   "windows": 3,
+   "si_sdr_i": 4.737610105746052
+  },
+  {
+   "condition": "pink 5 dB \u2192 G.711 \u03bc-law 8k",
+   "backend": "noisy",
+   "si_sdr": 2.1095224999388664,
+   "sig": 3.463,
+   "bak": 2.096,
+   "ovrl": 2.168,
+   "windows": 3
+  },
+  {
+   "condition": "pink 5 dB \u2192 G.711 \u03bc-law 8k",
+   "backend": "gtcrn",
+   "si_sdr": 7.863444326457144,
+   "rtf": 0.04200917084817775,
+   "sig": 2.917,
+   "bak": 4.016,
+   "ovrl": 2.671,
+   "windows": 3,
+   "si_sdr_i": 5.753921826518278
+  },
+  {
+   "condition": "pink 5 dB \u2192 G.711 \u03bc-law 8k",
+   "backend": "rnnoise",
+   "si_sdr": 11.963280301728858,
+   "rtf": 0.06470083955209702,
+   "sig": 3.069,
+   "bak": 4.125,
+   "ovrl": 2.852,
+   "windows": 3,
+   "si_sdr_i": 9.853757801789992
+  },
+  {
+   "condition": "pink 5 dB \u2192 G.711 \u03bc-law 8k",
+   "backend": "deepfilternet3",
+   "si_sdr": 12.041477476849622,
+   "rtf": 0.029301108350045978,
+   "sig": 3.107,
+   "bak": 4.141,
+   "ovrl": 2.879,
+   "windows": 3,
+   "si_sdr_i": 9.931954976910756
+  }
+ ]
+}

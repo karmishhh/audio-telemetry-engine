@@ -1,0 +1,18 @@
+services:
+  api:
+    build:
+      context: .
+      args:
+        EXTRAS: "api,rnnoise,diar-onnx"
+        WITH_DFN: "false"          # "true" adds DeepFilterNet3 + CPU PyTorch (~+700 MB)
+        INSTALL_FFMPEG_CLI: "false"
+    image: audio-telemetry-engine:dev
+    ports: ["8000:8000"]
+    environment:
+      ATE_LOG_LEVEL: INFO
+      ATE_WORKING_SAMPLE_RATE: "16000"
+    restart: unless-stopped
+  # frontend:  # Phase 4 — Vite dev server / nginx static build
+  #   build: ./frontend
+  #   ports: ["5173:5173"]
+  #   depends_on: [api]
