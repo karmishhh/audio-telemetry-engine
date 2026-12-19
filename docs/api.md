@@ -61,6 +61,8 @@ final samples return 400, and a full server returns 503. Uploads share
 
 ### Read the live display
 
+![Monitor showing overlapping speech on two synthetic tracks, with GTCRN on the caller and RNNoise on the agent](images/monitor.png)
+
 Group related tracks under one source and keep them on a common clock. Include
 silence on idle tracks. Monitor aligns the last 20 seconds of detected speech
 using audio time and `offset_ms`. **Last gap** is the latest pause between
