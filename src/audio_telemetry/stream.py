@@ -123,7 +123,7 @@ Event = tuple[str, object]  # ("json", dict) | ("audio", bytes)
 
 
 class StreamSession:
-    def __init__(self, cfg: StreamConfig) -> None:
+    def __init__(self, cfg: StreamConfig, *, retain_vad_history: bool = True) -> None:
         self.cfg = cfg
         self.id = uuid.uuid4().hex[:12]
         self.in_sr = cfg.sample_rate
@@ -135,6 +135,8 @@ class StreamSession:
         self._vad_params = VADParams(threshold=cfg.vad_threshold)
         self._vad: SileroVADStream | None = None
         self._segmenter: OnlineSegmenter | None = None
+        self._retain_vad_history = retain_vad_history
+        self._speech_frames = self._vad_frames = 0
         self._probs: list[float] = []
         self._interval_probs: list[float] = []
         self._timers = _Timers()
@@ -192,7 +194,7 @@ class StreamSession:
             self._vad = SileroVADStream(WORK_SR)
             self._segmenter = OnlineSegmenter(self._vad.hop_s, self._vad_params)
             # keep the VAD timeline aligned with stream time if enabled mid-session
-            self._segmenter.index = len(self._probs)
+            self._segmenter.index = self._vad_frames
         elif not enabled:
             self._vad, self._segmenter = None, None
 
@@ -285,7 +287,12 @@ class StreamSession:
         events: list[Event] = []
         if self._vad is not None:
             probs = self._vad.push(y16)
-            self._probs.extend(probs.tolist())
+            self._vad_frames += probs.size
+            self._speech_frames += int(
+                np.count_nonzero(probs.astype(float) >= self._vad_params.threshold)
+            )
+            if self._retain_vad_history:
+                self._probs.extend(probs.tolist())
             self._interval_probs.extend(probs.tolist())
             events.extend(("json", e) for e in self._segmenter.push(probs))
             t = self._timers.add("vad", t)
@@ -342,10 +349,8 @@ class StreamSession:
                 "prob": round(ip[-1], 3) if ip else None,
                 "max_prob": round(max(ip), 3) if ip else None,
                 "in_speech": self._segmenter.in_speech,
-                "speech_ratio": round(
-                    float(np.mean(np.asarray(self._probs) >= self._vad_params.threshold)), 4
-                )
-                if self._probs
+                "speech_ratio": round(self._speech_frames / self._vad_frames, 4)
+                if self._vad_frames
                 else 0.0,
             }
         if self._mel_in is not None:

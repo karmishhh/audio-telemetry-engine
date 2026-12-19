@@ -87,11 +87,15 @@ async def stream(ws: WebSocket) -> None:
         await _fail(ws, str(e))
         return
 
+    # A concurrent HTTP upload or WebSocket may have taken the last slot during setup.
+    if state.active_streams >= get_settings().max_streams:
+        await _fail(ws, "too many concurrent streams", TRY_AGAIN_LATER)
+        return
     state.active_streams += 1
     log.info("stream.start", extra={"session": session.id, **session.describe()})
-    await ws.send_json({"type": "ready", **session.describe()})
     client_gone = False
     try:
+        await ws.send_json({"type": "ready", **session.describe()})
         while True:
             msg = await ws.receive()
             if msg["type"] == "websocket.disconnect":

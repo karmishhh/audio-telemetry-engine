@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { FilePanel } from "./components/FilePanel";
+import { MonitorPanel } from "./components/MonitorPanel";
 import { LivePanel } from "./components/LivePanel";
 import { Card, Pill, Segmented, Select, Toggle } from "./components/ui";
 import { api } from "./lib/api";
 import { ENHANCER_LABELS } from "./lib/audio";
 import type { Capabilities, EnhancerName, PipelineConfig } from "./lib/types";
 
-type Mode = "file" | "live";
+type Mode = "file" | "live" | "monitor";
 
 export default function App() {
   const [mode, setMode] = useState<Mode>("file");
@@ -54,7 +55,7 @@ export default function App() {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] items-center gap-4 px-5 py-3">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-4 px-5 py-3">
           <div className="flex items-center gap-2.5">
             <img src="/favicon.svg" alt="" className="h-7 w-7" />
             <div>
@@ -63,7 +64,7 @@ export default function App() {
             </div>
           </div>
           <nav className="ml-6 inline-flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
-            {(["file", "live"] as const).map((m) => (
+            {(["file", "live", "monitor"] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => setMode(m)}
@@ -71,7 +72,7 @@ export default function App() {
                   mode === m ? "bg-zinc-700 text-zinc-50" : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
-                {m === "file" ? "📁 File upload" : "🎙️ Live stream"}
+                {m === "file" ? "📁 File upload" : m === "live" ? "🎙️ Live stream" : "Monitor"}
               </button>
             ))}
           </nav>
@@ -87,7 +88,17 @@ export default function App() {
 
       <div className="mx-auto grid max-w-[1600px] gap-5 px-5 py-5 lg:grid-cols-[280px_1fr]">
         <aside className="space-y-4 lg:sticky lg:top-[72px] lg:self-start">
-          <Card title="Pipeline">
+          {mode === "monitor" && (
+            <Card title="HTTP input">
+              <div className="space-y-3 text-xs leading-relaxed text-zinc-400">
+                <code className="text-cyan-300">POST /v1/ingest</code>
+                <p>Publish one mono audio/L16 stream per track. Use the source name to group related tracks.</p>
+                <p>Everyone with access to this server can see these levels and spectrograms. No recordings are kept.</p>
+                <p>Time shows the audio received plus the sender’s starting offset. Clipped samples accumulate per upload.</p>
+              </div>
+            </Card>
+          )}
+          <Card title="Pipeline" className={mode === "monitor" ? "hidden" : ""}>
             <div className="space-y-3">
               <Select
                 label="Speech enhancement backend"
@@ -188,7 +199,7 @@ export default function App() {
               )}
             </div>
           </Card>
-          {caps && (
+          {caps && mode !== "monitor" && (
             <Card title="Engine">
               <dl className="grid grid-cols-2 gap-y-1 font-mono text-xs">
                 <dt className="text-zinc-500">diarizer</dt>
@@ -226,6 +237,7 @@ export default function App() {
               presets={presets}
             />
           </div>
+          {mode === "monitor" && <MonitorPanel />}
         </main>
       </div>
     </div>

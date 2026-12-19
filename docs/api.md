@@ -23,6 +23,45 @@ flowchart LR
 | `POST /v1/transcode` | any input → any preset, no enhancement (e.g. browser WebM → G.711) |
 | `GET /v1/presets`, `/v1/capabilities`, `/healthz`, `/readyz` | discovery and ops (`/readyz` returns 503 until models are warm) |
 
+## Monitor external audio over HTTP
+
+Open **Monitor** in Studio. To publish a file at playback speed from a terminal:
+
+```sh
+ffmpeg -re -i input.wav -ac 1 -ar 16000 -f s16be - | \
+  curl -X POST -T - -H 'Content-Type: audio/L16; rate=16000' \
+  'http://127.0.0.1:8000/v1/ingest?source=demo&track=voice'
+```
+
+Use one POST per track. The body is headerless, signed **big-endian** 16-bit
+PCM ([audio/L16, RFC 4856 §2.1.15](https://www.rfc-editor.org/rfc/rfc4856#section-2.1.15)).
+Set `rate` to 8000, 11025, 16000, 22050, 24000, 32000, 44100 or 48000 Hz.
+Only mono is supported. Omit `channels` or set it to 1. An HTTP client can
+stream with chunked transfer encoding. Disable request and response buffering
+on reverse proxies. Content type errors return 415, empty uploads and incomplete
+final samples return 400, and a full server returns 503. Uploads share
+`ATE_MAX_STREAMS` with the WebSocket service.
+
+- Optional query parameters `source` and `track` identify a set of tracks and
+  a signal within it (defaults `external` and `audio`, 1–64 ASCII letters, digits,
+  underscores, dots or hyphens). Use opaque labels. Each upload has its own
+  `session_id`, even when labels coincide.
+- Time advances with received samples. To represent a gap or a rate change,
+  start a new upload with `offset_ms` set to its start on the source timeline
+  (default 0). Transport arrival times do not determine audio time.
+- `GET /v1/monitor` sends server-sent events. Each JSON array replaces the previous
+  list of active tracks. Entries start with the labels, session ID, sample rate and
+  offset. Every 200 ms of audio they acquire `t_s` (seconds since upload start),
+  `input` levels, cumulative `clipped_samples`, a `mel` spectrogram and `vad`
+  when Silero is installed. Slow readers skip snapshots. A track disappears when
+  its request ends. A successful POST returns the identifiers, rate, offset,
+  duration in seconds and total clipped samples, including the final partial window.
+- Only explicit uploads to this endpoint appear here. There is no audio return,
+  enhancement, recording or job. The monitor exposes labels and speech-derived
+  data to **everyone who can reach it**. Use a trusted local service or put both
+  routes behind authenticated HTTPS. Only send audio you have permission to share.
+  Use one server process for publishers and observers.
+
 ## WebSocket `/v1/stream`
 
 1. Send `{"type": "start", "sample_rate": 48000, "encoding": "pcm_s16le", "enhancer": "rnnoise"}`. Encodings are `pcm_s16le`, `pcm_f32le`, `pcm_mulaw` and `pcm_alaw`, at any rate from 8 to 96 kHz.
