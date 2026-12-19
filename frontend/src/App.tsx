@@ -72,7 +72,7 @@ export default function App() {
                   mode === m ? "bg-zinc-700 text-zinc-50" : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
-                {m === "file" ? "📁 File upload" : m === "live" ? "🎙️ Live stream" : "Monitor"}
+                {m === "file" ? "📁 File upload" : m === "live" ? "🎙️ Live stream" : "🖥️ Monitor"}
               </button>
             ))}
           </nav>
