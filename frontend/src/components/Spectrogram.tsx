@@ -73,6 +73,7 @@ export function Spectrogram({ mel, label, playhead, duration, height = 140, onSe
 
 export interface LiveSpectrogramHandle {
   push: (mel: MelPayload) => void;
+  skip: (elapsed: number) => void;
   clear: () => void;
 }
 
@@ -116,6 +117,17 @@ export const LiveSpectrogram = forwardRef<
   };
 
   useImperativeHandle(handle, () => ({
+    skip(elapsed) {
+      const s = strip.current;
+      if (!s) return;
+      const sc = s.getContext("2d")!;
+      const n = Math.min(s.width, Math.round(elapsed * s.width / seconds));
+      if (n < s.width) sc.drawImage(s, -n, 0);
+      // An unobserved interval is different from measured silence.
+      sc.fillStyle = "#27272a";
+      sc.fillRect(s.width - n, 0, n, s.height);
+      blit();
+    },
     push(mel) {
       if (!mel.frames) return;
       const s = ensureStrip(mel.n_mels, mel.hop_s);

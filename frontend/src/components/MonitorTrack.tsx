@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useStreamCharts } from "../hooks/useStreamCharts";
+import { PERIOD_MS, type Reading } from "../lib/inspection";
 import { api } from "../lib/api";
 import { enhancerOptions, fmt, MIX_OPTIONS } from "../lib/audio";
 import { position, type Track } from "../lib/monitor";
@@ -13,10 +14,12 @@ interface Props {
   color: string;
   caps: Capabilities | null;
   active: boolean;
+  cursor?: number;
+  readings?: Reading[];
 }
 
-export function MonitorTrack({ track, color, caps, active }: Props) {
-  const { specIn, specOut, chart, push, clear } = useStreamCharts();
+export function MonitorTrack({ track, color, caps, active, cursor, readings }: Props) {
+  const { specIn, specOut, chart, push } = useStreamCharts();
   const previous = useRef<Track | null>(null);
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
@@ -34,12 +37,26 @@ export function MonitorTrack({ track, color, caps, active }: Props) {
     // The shared feed may repeat this track or skip intermediate windows.
     const last = previous.current;
     if (!input || track.t_s == null || track.t_s === last?.t_s) return;
-    const gap = last?.t_s != null && track.t_s - last.t_s > 0.201;
-    if (gap) clear();
-    else if (last?.enhancer !== enhancer || last?.enhancer_mix !== mix) specOut.current?.clear();
+    const skipped = last?.t_s == null ? 0 : track.t_s - last.t_s - PERIOD_MS / 1000;
+    if (skipped > 0.001) {
+      // Scalar samples continued arriving while frozen. Restore them, leaving holes
+      // for missed messages. We do not retain a second copy of the spectrogram.
+      chart.current?.restore(
+        (readings ?? []).slice(0, -1).map((r) => ({
+          t: r.end / 1000,
+          inDb: r.rms,
+          outDb: r.out,
+          floorIn: r.floor,
+          vad: r.vad,
+        })),
+      );
+      specIn.current?.skip(skipped);
+      specOut.current?.skip(skipped);
+    }
+    if (last?.enhancer !== enhancer || last?.enhancer_mix !== mix) specOut.current?.clear();
     push(position(track), { input, output, vad, mel_in: track.mel, mel_out: track.mel_out });
     previous.current = track;
-  }, [track, input, output, vad, enhancer, mix, push, clear, specOut]);
+  }, [track, input, output, vad, enhancer, mix, push, readings, chart, specIn, specOut]);
 
   async function change(name: string, value: number) {
     setBusy(true);
@@ -53,6 +70,16 @@ export function MonitorTrack({ track, color, caps, active }: Props) {
     }
   }
 
+  const age = cursor == null ? null : position(track) - cursor;
+  const marker = (seconds: number) =>
+    age != null &&
+    age >= 0 &&
+    age <= seconds && (
+      <div
+        className="pointer-events-none absolute inset-y-0 z-10 w-px bg-white/90 shadow-[0_0_3px_black]"
+        style={{ right: (100 * age) / seconds + "%" }}
+      />
+    );
   const label =
     active && stale ? "No data · 2s+" : !input ? "Waiting" : !vad ? "VAD off" : vad.in_speech ? "Speech" : "Silence";
   return (
@@ -69,6 +96,11 @@ export function MonitorTrack({ track, color, caps, active }: Props) {
       }
       right={
         <div className="flex flex-wrap justify-end gap-2">
+          {cursor != null && (
+            <span className="hidden whitespace-nowrap font-mono text-xs text-zinc-400 sm:inline">
+              At freeze · {fmt.time(position(track))}
+            </span>
+          )}
           {track.recording && <Pill tone="bad">{track.at_limit ? "Recording limit" : "REC"}</Pill>}
           <Pill tone={stale ? "warn" : vad?.in_speech ? "good" : "default"}>{label}</Pill>
         </div>
@@ -103,7 +135,8 @@ export function MonitorTrack({ track, color, caps, active }: Props) {
             {error || track.error}
           </p>
         )}
-        <div className="space-y-1.5">
+        <div className="relative space-y-1.5">
+          {marker(8)}
           <LiveSpectrogram ref={specIn} height={100} label="Raw · 8 s" />
           {output && <LiveSpectrogram ref={specOut} height={100} label={enhancer + " · " + mix * 100 + "%"} />}
         </div>
@@ -124,7 +157,7 @@ export function MonitorTrack({ track, color, caps, active }: Props) {
             sub={output && "Out " + fmt.db(output.snr_db)}
           />
           <Stat
-            label="Clipped"
+            label="Clipped total"
             value={track.clipped_samples ?? "—"}
             tone={track.clipped_samples ? "warn" : "default"}
           />
@@ -144,7 +177,10 @@ export function MonitorTrack({ track, color, caps, active }: Props) {
             <span className="text-pink-400">┅ Noise</span>
             <span className="text-violet-300">▮ Voice</span>
           </div>
-          <LiveChart ref={chart} height={74} />
+          <div className="relative">
+            <LiveChart ref={chart} height={74} interval={PERIOD_MS / 1000} />
+            {marker(20)}
+          </div>
         </div>
         <details className="border-t border-zinc-800 pt-2 text-xs text-zinc-400">
           <summary className="cursor-pointer hover:text-cyan-200">Processing stages and speech events</summary>

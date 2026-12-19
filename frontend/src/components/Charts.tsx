@@ -203,16 +203,19 @@ export function MosGauge({ pre, post, label }: { pre?: number | null; post?: num
 
 // ------------------------------------------------------------------ live rolling chart
 
+type Point = { t: number; inDb: number; outDb: number; floorIn: number; vad: number | null };
+
 export interface LiveChartHandle {
-  push: (p: { t: number; inDb: number; outDb: number; floorIn: number; vad: number | null }) => void;
+  push: (p: Point) => void;
+  restore: (points: Point[]) => void;
   clear: () => void;
 }
 
 /** 20-second rolling level trace (input vs. enhanced) with VAD probability underlay. */
-export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?: number }>(
-  function LiveChart({ height = 120, seconds = 20 }, handle) {
+export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?: number; interval?: number }>(
+  function LiveChart({ height = 120, seconds = 20, interval = 0.25 }, handle) {
     const { ref, size } = useCanvas(height);
-    const pts = useRef<{ t: number; inDb: number; outDb: number; floorIn: number; vad: number | null }[]>([]);
+    const pts = useRef<Point[]>([]);
 
     const draw = () => {
       const c = ctx2d(ref.current, size.dpr);
@@ -237,7 +240,7 @@ export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?
       for (const p of data) {
         if (p.vad != null && p.vad > 0.5) {
           c.fillStyle = `rgba(167,139,250,${0.06 + 0.12 * p.vad})`;
-          c.fillRect(X(p.t) - w / (seconds * 4) - 0.5, 0, w / (seconds * 4) + 1, h);
+          c.fillRect(X(p.t) - (w * interval) / seconds - 0.5, 0, (w * interval) / seconds + 1, h);
         }
       }
       const line = (key: "inDb" | "outDb" | "floorIn", color: string, width: number, dash?: number[]) => {
@@ -245,7 +248,10 @@ export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?
         c.lineWidth = width;
         c.setLineDash(dash ?? []);
         c.beginPath();
-        data.forEach((p, i) => (i ? c.lineTo(X(p.t), Y(p[key])) : c.moveTo(X(p.t), Y(p[key]))));
+        data.forEach((p, i) => {
+          if (!i || p.t - data[i - 1].t > interval * 1.5) c.moveTo(X(p.t), Y(p[key]));
+          else c.lineTo(X(p.t), Y(p[key]));
+        });
         c.stroke();
       };
       line("floorIn", "rgba(244,114,182,0.7)", 1, [4, 3]);
@@ -255,6 +261,10 @@ export const LiveChart = forwardRef<LiveChartHandle, { height?: number; seconds?
     };
 
     useImperativeHandle(handle, () => ({
+      restore(points) {
+        pts.current = points;
+        draw();
+      },
       push(p) {
         pts.current.push(p);
         const cut = p.t - seconds - 1;

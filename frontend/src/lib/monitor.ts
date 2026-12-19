@@ -66,14 +66,23 @@ export function speechTimeline(tracks: Track[], seconds = 20) {
   let active = 0,
     overlap = 0,
     prev = start;
-  let gap: number | undefined;
+  const overlaps: Span[] = [];
+  let lastGap: Span | undefined;
   let lastSpeaker: string | undefined;
   for (const edge of edges) {
-    if (active > 1) overlap += edge.t - prev;
-    if (active === 0 && lastSpeaker && lastSpeaker !== edge.name) gap = edge.t - prev;
+    if (active > 1 && edge.t > prev) {
+      overlap += edge.t - prev;
+      const last = overlaps.at(-1);
+      if (last?.end === prev) last.end = edge.t;
+      else overlaps.push({ start: prev, end: edge.t });
+    }
+    if (active === 0 && lastSpeaker && lastSpeaker !== edge.name && edge.t > prev) {
+      lastGap = { start: prev, end: edge.t };
+    }
     active += edge.change;
     prev = edge.t;
     lastSpeaker = edge.name;
   }
-  return { start, end, rows, overlap, gap };
+  const gap = lastGap && lastGap.end - lastGap.start;
+  return { start, end, rows, overlap, overlaps, gap, lastGap };
 }
