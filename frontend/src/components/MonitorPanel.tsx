@@ -13,7 +13,7 @@ const color = (index: number) => SPEAKER_COLORS[index % SPEAKER_COLORS.length];
 
 function PublishHelp() {
   return (
-    <Card title="Waiting for external audio">
+    <Card title="Waiting for external audio" className="monitor-publish-help">
       <div className="space-y-3 text-sm text-zinc-400">
         <p>Publish one mono audio/L16 stream per track. Use the same source and audio clock for related tracks.</p>
         <pre className="overflow-x-auto rounded-lg bg-zinc-950 p-3 text-xs leading-loose text-cyan-200">

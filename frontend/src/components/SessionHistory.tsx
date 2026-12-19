@@ -109,6 +109,8 @@ function ReviewPane({ session }: { session: Review }) {
 export function SessionHistory({ publishing }: { publishing: string }) {
   const [local, setLocal] = useState<Review>();
   const input = useRef<HTMLInputElement>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [list, setList] = useState<SessionList>();
   const [id, select] = useState("");
   const [detail, setDetail] = useState<Review>();
@@ -120,11 +122,13 @@ export function SessionHistory({ publishing }: { publishing: string }) {
       try {
         const data = await api.completedSessions();
         if (stop) return;
+        setUnavailable(false);
         setList(data);
         select((key) => (data.sessions.some((s) => s.id === key) ? key : ""));
         if (!data.limit_s) return;
       } catch {
         if (stop) return;
+        setUnavailable(true);
         setList(undefined);
         select("");
       }
@@ -178,7 +182,6 @@ export function SessionHistory({ publishing }: { publishing: string }) {
     }
   }
 
-  if (!list?.limit_s && !local) return null;
   if (local)
     return (
       <div className="space-y-3">
@@ -189,20 +192,49 @@ export function SessionHistory({ publishing }: { publishing: string }) {
         <ReviewPane session={local} />
       </div>
     );
+  if (unavailable)
+    return (
+      <p role="status" className="text-sm text-amber-300">
+        Session history unavailable. Retrying…
+      </p>
+    );
   if (!list) return null;
+  if (!list.limit_s) return <p className="text-xs text-zinc-400">Session history is off on this server.</p>;
   const notice = (
     <>
       Shared measurements only · Up to {list.limit_s % 60 === 0 ? list.limit_s / 60 + " min" : list.limit_s + " s"}{" "}
       per call · Expires within {Math.ceil(list.ttl_s / 60)} min of ending
     </>
   );
-  if (publishing && !id) return <p className="text-xs text-zinc-400">Session history enabled · {notice}</p>;
+  if (publishing && !id && !expanded)
+    return (
+      <button
+        type="button"
+        aria-expanded={false}
+        onClick={() => setExpanded(true)}
+        className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-zinc-800 bg-zinc-900/60 px-4 py-2 text-left text-xs text-zinc-400 hover:border-zinc-600"
+      >
+        <span className="font-medium text-cyan-200">Session history · {list.sessions.length} completed ▸</span>
+        <span>Current call available after it ends</span>
+      </button>
+    );
   return (
     <div className="space-y-3">
       <Card
         title="Session history"
         right={
           <div className="flex flex-wrap items-center gap-2">
+            {publishing && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  select("");
+                  setExpanded(false);
+                }}
+              >
+                Collapse
+              </Button>
+            )}
             <span className="hidden sm:inline">
               <Pill tone="default">No audio</Pill>
             </span>
