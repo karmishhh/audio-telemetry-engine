@@ -53,14 +53,54 @@ final samples return 400, and a full server returns 503. Uploads share
   list of active tracks. Entries start with the labels, session ID, sample rate and
   offset. Every 200 ms of audio they acquire `t_s` (seconds since upload start),
   `input` levels, cumulative `clipped_samples`, a `mel` spectrogram and `vad`
-  when Silero is installed. Slow readers skip snapshots. A track disappears when
-  its request ends. A successful POST returns the identifiers, rate, offset,
-  duration in seconds and total clipped samples, including the final partial window.
-- Only explicit uploads to this endpoint appear here. There is no audio return,
-  enhancement, recording or job. The monitor exposes labels and speech-derived
-  data to **everyone who can reach it**. Use a trusted local service or put both
-  routes behind authenticated HTTPS. Only send audio you have permission to share.
-  Use one server process for publishers and observers.
+  when Silero is installed. The feed includes recent speech boundaries in
+  `events`, enhancer settings, and `latency` with processing costs per stage.
+  Slow readers skip snapshots. A track disappears when its request ends.
+  A successful POST returns the identifiers, rate, offset, duration in seconds
+  and total clipped samples, including the final partial window.
+
+### Read the live display
+
+Group related tracks under one source and keep them on a common clock. Include
+silence on idle tracks. Monitor aligns the last 20 seconds of detected speech
+using audio time and `offset_ms`. **Last gap** is the latest pause between
+different tracks. **Overlap** counts time with speech on two or more tracks.
+Both depend on VAD and on how accurately the publisher has aligned the streams.
+They cannot isolate model, network or playback latency. **No data** means the
+track has gone two seconds without a new audio window. **Freeze view** pauses
+the local display while processing continues.
+
+Use the comparison control on a track, or send
+`PUT /v1/monitor/{session_id}/comparison` with a JSON body such as
+`{"enhancer":"gtcrn","enhancer_mix":0.25}`. Choose an available streaming
+enhancer from `/v1/capabilities` or `none`. The mix is in (0, 1] and defaults
+to 1. A 202 response queues the change for the next full audio window. The last
+pending setting wins. The feed shows the applied settings, `output` levels and
+`mel_out` during enhancement, or an `error` if the switch failed. VAD runs on
+the comparison signal. Settings affect everyone viewing this track and its
+optional report. Neither endpoint sends audio back to the publisher.
+
+### Opt into a shared recording
+
+`POST /v1/ingest` never records. Viewers cannot turn on recording.
+To share audio for analysis, the **publisher** explicitly uses
+`POST /v1/ingest/record` with the same format and labels. This enables the
+REC indicator. Optional query parameters `dnsmos`, `diarization` and
+`profiling` default to true. The server accepts a completed upload with
+HTTP 202 and runs analysis in the background, holding a stream slot until
+it finishes. Interrupted uploads are discarded.
+
+- Recording covers the first `ATE_MAX_STREAM_RECORD_S` seconds (default 300).
+  Monitoring continues at the limit. A zero limit disables recorded uploads.
+- `GET /v1/monitor/reports` lists processing and available Monitor reports.
+  Only explicit Monitor recordings are listed. Use the existing
+  `/v1/jobs/{job_id}` routes to view, listen, export or delete a recording.
+  Reports use the same in-memory job limits and expiry as Live, by default
+  50 jobs and 30 minutes from creation.
+- **Everyone with access to the server can observe and change comparisons,
+  and download or delete shared recordings.** Use a trusted local service
+  or protect all routes with authenticated HTTPS. Only send audio you have
+  permission to share. Use one server process for publishers and observers.
 
 ## WebSocket `/v1/stream`
 

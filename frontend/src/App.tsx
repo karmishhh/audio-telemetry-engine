@@ -86,19 +86,9 @@ export default function App() {
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-[1600px] gap-5 px-5 py-5 lg:grid-cols-[280px_1fr]">
-        <aside className="space-y-4 lg:sticky lg:top-[72px] lg:self-start">
-          {mode === "monitor" && (
-            <Card title="HTTP input">
-              <div className="space-y-3 text-xs leading-relaxed text-zinc-400">
-                <code className="text-cyan-300">POST /v1/ingest</code>
-                <p>Publish one mono audio/L16 stream per track. Use the source name to group related tracks.</p>
-                <p>Everyone with access to this server can see these levels and spectrograms. No recordings are kept.</p>
-                <p>Time shows the audio received plus the sender’s starting offset. Clipped samples accumulate per upload.</p>
-              </div>
-            </Card>
-          )}
-          <Card title="Pipeline" className={mode === "monitor" ? "hidden" : ""}>
+      <div className={`mx-auto grid max-w-[1600px] gap-5 px-5 py-5 ${mode === "monitor" ? "" : "lg:grid-cols-[280px_1fr]"}`}>
+        <aside hidden={mode === "monitor"} className="space-y-4 lg:sticky lg:top-[72px] lg:self-start">
+          <Card title="Pipeline">
             <div className="space-y-3">
               <Select
                 label="Speech enhancement backend"
@@ -237,7 +227,7 @@ export default function App() {
               presets={presets}
             />
           </div>
-          {mode === "monitor" && <MonitorPanel />}
+          {mode === "monitor" && <MonitorPanel caps={caps} presets={presets} />}
         </main>
       </div>
     </div>

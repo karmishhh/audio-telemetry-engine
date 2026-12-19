@@ -1,23 +1,31 @@
-"""One-way, live HTTP audio uploads and a read-only feed for Studio."""
+"""One-way HTTP audio uploads and per-track diagnostics for Studio."""
 
 from __future__ import annotations
 
 import asyncio
 import json
+from collections import deque
 from collections.abc import AsyncIterator
 from email.message import Message
+from typing import Annotated
 
 import numpy as np
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.datastructures import State
 from starlette.requests import ClientDisconnect
 
+from audio_telemetry.api.recording import store_recording
 from audio_telemetry.config import get_settings
+from audio_telemetry.logs import get_logger
+from audio_telemetry.processors.enhancer import ENHANCERS, EnhancerUnavailable
 from audio_telemetry.processors.vad import default_model_path
-from audio_telemetry.schemas import StreamConfig
-from audio_telemetry.stream import StreamSession
+from audio_telemetry.schemas import EnhancerName, StreamConfig
+from audio_telemetry.stream import StreamError, StreamSession
 
+log = get_logger(__name__)
 router = APIRouter(tags=["monitor"])
 # RFC 4856 §2.1.15, non-RTP registration.
 RATES = {"8000", "11025", "16000", "22050", "24000", "32000", "44100", "48000"}
@@ -41,16 +49,25 @@ def _sample_rate(content_type: str) -> int:
     return int(rate)
 
 
+class Comparison(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enhancer: EnhancerName
+    enhancer_mix: float = Field(1.0, gt=0.0, le=1.0)
+
+
 class Monitor:
     """Keep just the latest snapshot per active upload. Slow readers skip updates."""
 
     def __init__(self) -> None:
         self.tracks: dict[str, dict] = {}
+        self.changes: dict[str, Comparison] = {}
+        self.processing: dict[str, dict] = {}
         self._changed = asyncio.Event()
 
     def update(self, session_id: str, snapshot: dict | None) -> None:
         if snapshot is None:
             self.tracks.pop(session_id, None)
+            self.changes.pop(session_id, None)
         else:
             self.tracks[session_id] = snapshot
         self._changed.set()
@@ -79,34 +96,114 @@ async def monitor(request: Request) -> StreamingResponse:
     )
 
 
+@router.put("/v1/monitor/{session_id}/comparison", status_code=202)
+async def compare(request: Request, session_id: str, settings: Comparison) -> dict:
+    """Queue the latest setting. Only the upload loop touches the stateful DSP."""
+    monitor = request.app.state.monitor
+    if session_id not in monitor.tracks:
+        raise HTTPException(404, "Track ended")
+    if settings.enhancer != "none":
+        cls = ENHANCERS.get(settings.enhancer)
+        if not cls or not cls.can_stream() or not cls.availability()[0]:
+            raise HTTPException(422, "Enhancer unavailable for streaming")
+    monitor.changes[session_id] = settings
+    return settings.model_dump()
+
+
+@router.get("/v1/monitor/reports")
+async def reports(request: Request) -> dict:
+    state = request.app.state
+    return {
+        "processing": list(state.monitor.processing.values()),
+        "reports": state.jobs.monitor_reports(),
+    }
+
+
+async def _report(state: State, session: StreamSession, info: dict) -> None:
+    """Run after acknowledging the publisher. Keep the stream slot until done."""
+    try:
+        result = await run_in_threadpool(session.finish)
+        result.summary["monitor"] = info
+        await store_recording(state, session, result)
+    except Exception:
+        log.exception("monitor.report_failed", extra={"session": session.id})
+    finally:
+        state.monitor.processing.pop(session.id, None)
+        state.active_streams -= 1
+
+
+Label = Annotated[str, Query(max_length=64, pattern=LABEL)]
+Offset = Annotated[int, Query(ge=0, le=2**53 - 1)]
+
+
 @router.post("/v1/ingest")
 async def ingest(
-    request: Request,
-    source: str = Query("external", max_length=64, pattern=LABEL),
-    track: str = Query("audio", max_length=64, pattern=LABEL),
-    offset_ms: int = Query(0, ge=0, le=2**53 - 1),
+    request: Request, source: Label = "external", track: Label = "audio", offset_ms: Offset = 0
 ) -> dict:
     """Read mono audio/L16 progressively, without recording or returning audio."""
+    return await _upload(request, source, track, offset_ms)
+
+
+@router.post("/v1/ingest/record", status_code=202)
+async def record(
+    request: Request,
+    tasks: BackgroundTasks,
+    source: Label = "external",
+    track: Label = "audio",
+    offset_ms: Offset = 0,
+    diarization: bool = True,
+    profiling: bool = True,
+    dnsmos: bool = True,
+) -> dict:
+    """Explicitly share a recording and report with all Monitor viewers."""
+    return await _upload(request, source, track, offset_ms, tasks, diarization, profiling, dnsmos)
+
+
+async def _upload(
+    request: Request,
+    source: str,
+    track: str,
+    offset_ms: int,
+    tasks: BackgroundTasks | None = None,
+    diarization: bool = False,
+    profiling: bool = False,
+    dnsmos: bool = False,
+) -> dict:
     rate = _sample_rate(request.headers.get("content-type", ""))
     state = request.app.state
     if state.active_streams >= get_settings().max_streams:
         raise HTTPException(503, "Too many concurrent streams")
+    recording = tasks is not None
+    recording_limit = get_settings().max_stream_record_s
+    if recording and recording_limit <= 0:
+        raise HTTPException(403, "Stream recording disabled")
     state.active_streams += 1
+    processing = False
     session = None
     try:
         config = StreamConfig(
             sample_rate=rate,
             enhancer="none",
-            record=False,
+            record=recording,
+            diarization=diarization,
+            profiling=profiling,
+            dnsmos=dnsmos,
             return_audio=False,
             vad=default_model_path().exists(),
             telemetry_interval_ms=200,
         )
-        session = await run_in_threadpool(StreamSession, config, retain_vad_history=False)
+        session = await run_in_threadpool(StreamSession, config, retain_vad_history=recording)
         info = dict(
-            session_id=session.id, source=source, track=track, sample_rate=rate, offset_ms=offset_ms
+            session_id=session.id,
+            source=source,
+            track=track,
+            sample_rate=rate,
+            offset_ms=offset_ms,
+            recording=recording,
         )
         state.monitor.update(session.id, info)
+        speech: deque[dict] = deque(maxlen=128)
+        error = None
         # HTTP chunks can split a sample or contain seconds of audio. Feed regular
         # 200 ms windows, retaining at most one partial window across reads.
         size = rate // 5 * 2
@@ -117,21 +214,43 @@ async def ingest(
             end = len(data) // size * size
             for start in range(0, end, size):
                 pcm = np.frombuffer(data, ">i2", count=size // 2, offset=start).astype("<i2")
-                events = await run_in_threadpool(session.push, pcm.tobytes())
-                for kind, msg in events:
-                    if kind == "json" and msg["type"] == "telemetry":
-                        clipped += msg["input"]["clipped_samples"]
-                        state.monitor.update(
-                            session.id,
-                            {
-                                **info,
-                                "t_s": msg["t_s"],
-                                "input": msg["input"],
-                                "mel": msg.get("mel_in"),
-                                "vad": msg.get("vad"),
-                                "clipped_samples": clipped,
-                            },
+                change = state.monitor.changes.pop(session.id, None)
+                if change:
+                    try:
+                        await run_in_threadpool(
+                            session.reconfigure, enhancer=change.enhancer, mix=change.enhancer_mix
                         )
+                        error = None
+                    except (StreamError, EnhancerUnavailable) as exc:
+                        error = str(exc)
+                for kind, msg in await run_in_threadpool(session.push, pcm.tobytes()):
+                    if kind != "json":
+                        continue
+                    if msg["type"] == "vad":
+                        speech.append(msg)
+                    elif msg["type"] == "telemetry":
+                        clipped += msg["input"]["clipped_samples"]
+                        # Keep the onset of an utterance spanning the left edge of the chart.
+                        while len(speech) >= 2 and speech[1]["t_s"] <= msg["t_s"] - 20:
+                            speech.popleft()
+                        current = session.describe()
+                        snapshot = {
+                            **info,
+                            "t_s": msg["t_s"],
+                            "input": msg["input"],
+                            "mel": msg.get("mel_in"),
+                            "vad": msg.get("vad"),
+                            "events": list(speech),
+                            "clipped_samples": clipped,
+                            "latency": msg["latency"],
+                            "enhancer": current["enhancer"],
+                            "enhancer_mix": current["enhancer_mix"],
+                            "error": error,
+                            "at_limit": recording and msg["t_s"] >= recording_limit,
+                        }
+                        if current["enhancer"] != "none":
+                            snapshot.update(output=msg["output"], mel_out=msg.get("mel_out"))
+                        state.monitor.update(session.id, snapshot)
             pending = data[end:]
             total += len(chunk)
         if not total or len(pending) % 2:
@@ -139,10 +258,17 @@ async def ingest(
         if pending:
             pcm = np.frombuffer(pending, ">i2").astype("<i2")
             clipped += int(np.count_nonzero(np.abs(pcm.astype(float)) >= 0.999 * 32768))
+            if recording:
+                await run_in_threadpool(session.push, pcm.tobytes())
+        if tasks is not None:
+            state.monitor.processing[session.id] = info
+            tasks.add_task(_report, state, session, info)
+            processing = True
         return {**info, "duration_s": total / (2 * rate), "clipped_samples": clipped}
     except ClientDisconnect as exc:
         raise HTTPException(400, "Upload interrupted") from exc
     finally:
         if session is not None:
             state.monitor.update(session.id, None)
-        state.active_streams -= 1
+        if not processing:
+            state.active_streams -= 1

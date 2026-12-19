@@ -86,9 +86,10 @@ curl -F file=@samples/demo_call_noisy.wav \
 ```
 
 In the dashboard, the **Live** tab streams your microphone through the server and back; pick an
-enhancer and switch it mid-stream. The **Monitor** tab shows levels, voice activity and
-spectrograms for [external audio streams over HTTP](docs/api.md#monitor-external-audio-over-http),
-including a live PCM feed from FFmpeg.
+enhancer and switch it mid-stream. **Monitor** groups [external HTTP tracks](docs/api.md#monitor-external-audio-over-http)
+by source. Check speech gaps and overlap, freeze the display and compare raw and
+enhanced audio on individual tracks. The publisher can opt into shared session
+reports. The default upload endpoint keeps no recording.
 
 ### Run the tests
 
