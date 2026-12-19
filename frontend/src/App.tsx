@@ -63,16 +63,17 @@ export default function App() {
               <p className="text-[11px] text-zinc-500">pre-ASR conditioning · quality telemetry</p>
             </div>
           </div>
-          <nav className="ml-6 inline-flex rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
+          <nav className="inline-flex sm:ml-6 rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
             {(["file", "live", "monitor"] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => setMode(m)}
-                className={`rounded-md px-3.5 py-1.5 text-sm transition ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-sm transition sm:px-3.5 ${
                   mode === m ? "bg-zinc-700 text-zinc-50" : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
-                {m === "file" ? "📁 File upload" : m === "live" ? "🎙️ Live stream" : "🖥️ Monitor"}
+                <span aria-hidden="true">{m === "file" ? "📁" : m === "live" ? "🎙️" : "🖥️"}</span>
+                <span>{m === "file" ? "File upload" : m === "live" ? "Live stream" : "Monitor"}</span>
               </button>
             ))}
           </nav>
