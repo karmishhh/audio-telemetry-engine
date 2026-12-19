@@ -55,7 +55,7 @@ function ReviewPane({ session }: { session: Review }) {
   const end = Math.min(duration, Math.max(span, Math.round((cursor + span / 2) * 5) / 5));
   return (
     <div className="space-y-3">
-      <Conversation tracks={tracks} source={source} history={history} cursor={cursor} inspect={seek} review />
+      <Conversation tracks={tracks} source={source} history={history} cursor={cursor} inspect={seek} mode="review" />
       <div className="grid gap-3 lg:grid-cols-[1fr_2fr]">
         <Card title="Events" right={<span className="font-mono text-xs text-zinc-400">{events.length}</span>}>
           <div className="max-h-64 overflow-y-auto">

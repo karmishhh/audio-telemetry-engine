@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useStreamCharts } from "../hooks/useStreamCharts";
-import { chartPoint, PERIOD_MS, type Reading } from "../lib/inspection";
+import { chartPoint, PERIOD_MS, STALE_MS, type Reading } from "../lib/inspection";
 import { api } from "../lib/api";
 import { enhancerOptions, fmt, MIX_OPTIONS } from "../lib/audio";
 import { position, type Track } from "../lib/monitor";
@@ -29,7 +29,7 @@ export function MonitorTrack({ track, color, caps, active, cursor, readings }: P
   useEffect(() => {
     setStale(false);
     if (!active) return;
-    const timer = setTimeout(() => setStale(true), 2000);
+    const timer = setTimeout(() => setStale(true), STALE_MS);
     return () => clearTimeout(timer);
   }, [active, track.t_s]);
 

@@ -1,5 +1,5 @@
 import { fmt, SPEAKER_COLORS } from "../lib/audio";
-import { PERIOD_MS, readingAt, unmeasured, type Readings } from "../lib/inspection";
+import { PERIOD_MS, readingAt, unmeasured, type Readings, type TimelineMode } from "../lib/inspection";
 import { speechTimeline, type Track } from "../lib/monitor";
 
 interface Props {
@@ -7,7 +7,7 @@ interface Props {
   source: string;
   history: Readings;
   cursor?: number;
-  review?: boolean;
+  mode: TimelineMode;
   inspect: (time: number) => void;
 }
 
@@ -17,12 +17,13 @@ const jump =
 const stripes = "repeating-linear-gradient(120deg, transparent 0 3px, rgb(212 212 216 / 0.35) 3px 5px)";
 const mid = (span: { start: number; end: number }) => (span.start + span.end) / 2;
 
-export function Conversation({ tracks, source, history, cursor, inspect, review }: Props) {
+export function Conversation({ tracks, source, history, cursor, inspect, mode }: Props) {
+  const review = mode === "review";
   const { start, end, rows, lastGap, gap, overlap, overlaps } = speechTimeline(tracks, review ? Infinity : 20);
   const length = Math.max(0.001, end - start);
   const pct = (time: number) => (100 * time) / length + "%";
   const recent = tracks.map((t) => history.get(t.session_id) ?? []);
-  const missing = recent.map((r) => unmeasured(r, start, end));
+  const missing = recent.map((r) => unmeasured(r, start, end, mode));
   const clips = recent.map((r) => r.filter((v) => v.clipped && v.end > start * 1000));
   const latestClip = Math.max(...clips.map((c) => c.at(-1)?.end ?? 0));
   const clipped = clips.flat().reduce((n, r) => n + (r.clipped ?? 0), 0);

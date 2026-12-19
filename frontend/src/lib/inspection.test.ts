@@ -39,14 +39,41 @@ describe("window inspection", () => {
     const a = advance(empty, [sample(0.4)]);
     const b = advance(a, [sample(0.8)]);
     const levels = b.history.get("a")!;
-    expect(unmeasured(levels, 0, 1)).toEqual([
+    expect(unmeasured(levels, 0, 1, "frozen")).toEqual([
       { start: 0, end: 0.2 },
       { start: 0.4, end: 0.6 },
       { start: 0.8, end: 1 },
     ]);
-    expect(unmeasured(levels, 0.623, 0.789)).toEqual([]);
-    expect(unmeasured(levels, 2.2, 2.4)).toEqual([{ start: 2.2, end: 2.4 }]);
-    expect(unmeasured([], 0, 0)).toEqual([]);
+    expect(unmeasured(levels, 0.623, 0.789, "review")).toEqual([]);
+    expect(unmeasured(levels, 2.2, 2.4, "review")).toEqual([{ start: 2.2, end: 2.4 }]);
+    expect(unmeasured([], 0, 0, "review")).toEqual([]);
+  });
+  it("keeps the live edge clean when two publishers alternate every update", () => {
+    let state = empty;
+    for (let i = 1; i <= 125; i++) {
+      const t = i / 5;
+      for (const peer of [(i - 1) / 5, t]) {
+        state = advance(state, [sample(t), sample(peer, "b")]);
+        for (const levels of state.history.values()) {
+          expect(unmeasured(levels, Math.max(0, t - 20), t, "live")).toEqual([]);
+        }
+      }
+    }
+    expect(unmeasured([], 0, 0.2, "live")).toEqual([]);
+  });
+  it("keeps confirmed holes and stalls visible without inventing late measurements", () => {
+    const a = advance(empty, [sample(0.4)]);
+    const levels = advance(a, [sample(0.8)]).history.get("a")!;
+    const holes = [
+      { start: 0, end: 0.2 },
+      { start: 0.4, end: 0.6 },
+    ];
+    expect(unmeasured(levels, 0, 1, "live")).toEqual(holes);
+    expect(readingAt(levels, 0.9)).toBeUndefined();
+    expect(unmeasured(levels, 0, 2.8, "live")).toEqual([...holes, { start: 0.8, end: 2.8 }]);
+    for (const mode of ["frozen", "review"] as const) {
+      expect(unmeasured(levels, 0, 1, mode)).toEqual([...holes, { start: 0.8, end: 1 }]);
+    }
   });
   it("clears old readings on clock rewind without mutating a frozen snapshot", () => {
     const earlier = advance(empty, [sample(4)]);

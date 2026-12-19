@@ -2,6 +2,8 @@ import { position, type Track } from "./monitor";
 
 // The HTTP monitor emits one level measurement per 200 ms of source audio.
 export const PERIOD_MS = 200;
+export const STALE_MS = 2_000;
+export type TimelineMode = "live" | "frozen" | "review";
 const WINDOW_MS = 20_000;
 
 export interface Reading {
@@ -62,7 +64,7 @@ export function readingAt(readings: Reading[], seconds: number) {
 }
 
 /** Intervals with no observed levels, including late joins and lagging tracks. */
-export function unmeasured(readings: Reading[], start: number, end: number) {
+export function unmeasured(readings: Reading[], start: number, end: number, mode: TimelineMode) {
   const missing: { start: number; end: number }[] = [];
   let next = Math.round(start * 1000);
   const until = Math.round(end * 1000);
@@ -72,6 +74,10 @@ export function unmeasured(readings: Reading[], start: number, end: number) {
     if (from > next) missing.push({ start: next / 1000, end: from / 1000 });
     next = Math.max(next, reading.end);
   }
-  if (next < until) missing.push({ start: next / 1000, end: until / 1000 });
+  // Live tracks arrive independently. A short open tail is still pending.
+  // A later reading confirms any gap inside the timeline immediately.
+  const last = readings.at(-1);
+  const pending = mode === "live" && (!last || until - last.end < STALE_MS);
+  if (!pending && next < until) missing.push({ start: next / 1000, end: until / 1000 });
   return missing;
 }

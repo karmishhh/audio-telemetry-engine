@@ -79,6 +79,7 @@ export function MonitorPanel({ caps, presets }: { caps: Capabilities | null; pre
         return (
           <div key={source} className="space-y-3">
             <Conversation
+              mode={frozen ? "frozen" : "live"}
               source={source}
               tracks={group}
               history={history}
